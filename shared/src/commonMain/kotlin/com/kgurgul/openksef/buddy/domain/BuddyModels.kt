@@ -1,0 +1,170 @@
+/*
+ * Copyright 2026 dkijania (KSeF Buddy)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.kgurgul.openksef.buddy.domain
+
+import com.kgurgul.openksef.domain.money.Money
+import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
+
+/** Rodzaj dokumentu; tylko [REGULAR] może automatycznie trafić do „Do zapłaty”. */
+enum class BuddyInvoiceKind {
+    REGULAR,
+    CORRECTION,
+    ADVANCE,
+    SETTLEMENT,
+}
+
+/**
+ * Dane płatności zadeklarowane przez wystawcę w dokumencie (`Fa/Platnosc`). Mówią, co stoi na
+ * fakturze, a nie, czy przelew faktycznie wyszedł.
+ *
+ * @property dueDates wszystkie poprawne daty `TerminPlatnosci/Termin`, w kolejności z dokumentu
+ * @property dueDescriptions opisy `TerminOpis` bez konkretnej daty
+ * @property paidInFull `Zaplacono=1` albo `ZnacznikZaplatyCzesciowej=2`
+ * @property partiallyPaid `ZnacznikZaplatyCzesciowej=1`
+ * @property paymentDate data zapłaty podana na fakturze (`DataZaplaty`)
+ */
+data class DocumentPayment(
+    val dueDates: List<LocalDate> = emptyList(),
+    val dueDescriptions: List<String> = emptyList(),
+    val paidInFull: Boolean = false,
+    val partiallyPaid: Boolean = false,
+    val paymentDate: LocalDate? = null,
+) {
+    /** Jedyny termin z dokumentu albo null, gdy terminu brak lub jest ich kilka różnych. */
+    val singleDueDate: LocalDate?
+        get() = dueDates.distinct().singleOrNull()
+}
+
+/**
+ * Faktura zakupowa (rola nabywcy) w postaci potrzebnej Buddy'emu. Pochodzi ze źródła dokumentów
+ * (KSeF albo lokalne demo) i nigdy nie zawiera decyzji użytkowniczki.
+ *
+ * @property ksefNumber numer KSeF; klucz deduplikacji przy ponownym imporcie
+ */
+data class BuddyInvoice(
+    val ksefNumber: String,
+    val invoiceNumber: String,
+    val sellerName: String,
+    val sellerNip: String,
+    val issueDate: LocalDate,
+    val grossAmount: Money,
+    val currency: String,
+    val kind: BuddyInvoiceKind = BuddyInvoiceKind.REGULAR,
+    val payment: DocumentPayment = DocumentPayment(),
+    /** Numer KSeF faktury korygowanej, gdy dokument jest korektą i powiązanie jest jednoznaczne. */
+    val correctedKsefNumber: String? = null,
+)
+
+/**
+ * Faktura zapisana lokalnie. [localId] to losowy identyfikator techniczny, stabilny między
+ * importami; tylko on trafia do nawigacji i powiadomień.
+ */
+data class StoredInvoice(val localId: String, val invoice: BuddyInvoice)
+
+/**
+ * Decyzja użytkowniczki zapisana osobno od dokumentu. Import nigdy jej nie zmienia.
+ *
+ * @property markedPaidAt kiedy oznaczono fakturę jako zapłaconą; null, gdy nie oznaczono
+ * @property reminderDate ręcznie wybrany termin przypomnienia; nie nadpisuje terminu z dokumentu
+ */
+data class LocalDecision(val markedPaidAt: Instant? = null, val reminderDate: LocalDate? = null) {
+    val isMarkedPaid: Boolean
+        get() = markedPaidAt != null
+}
+
+/** Sekcje listy w kolejności wyświetlania. */
+enum class BuddySection {
+    OVERDUE,
+    TO_PAY,
+    TO_CHECK,
+    PAID,
+}
+
+/** Skąd pochodzi status widoczny przy fakturze. */
+enum class StatusSource {
+    /** Użytkowniczka oznaczyła fakturę jako zapłaconą na tym telefonie. */
+    MARKED_BY_USER,
+
+    /** Wystawca zadeklarował w dokumencie pełną zapłatę. */
+    DOCUMENT_PAID,
+
+    /** Dokument ma jeden termin i nic nie mówi o zapłacie: „Brak potwierdzenia zapłaty”. */
+    NO_PAYMENT_CONFIRMATION,
+
+    /** Dokument wymaga ręcznego sprawdzenia, powód w [ReviewReason]. */
+    NEEDS_REVIEW,
+}
+
+/** Dlaczego dokument trafił do „Do sprawdzenia”. */
+enum class ReviewReason {
+    NO_DUE_DATE,
+    MULTIPLE_DUE_DATES,
+    PARTIALLY_PAID,
+    CORRECTION,
+    ADVANCE_OR_SETTLEMENT,
+    NON_POSITIVE_AMOUNT,
+}
+
+/**
+ * Względne określenie terminu: „dzisiaj”, „za 3 dni”, „2 dni po terminie”. Liczone w dniach
+ * kalendarzowych strefy Europe/Warsaw.
+ */
+sealed interface DueLabel {
+    data object Today : DueLabel
+
+    data class InDays(val days: Int) : DueLabel
+
+    data class DaysOverdue(val days: Int) : DueLabel
+
+    companion object {
+        fun of(daysUntilDue: Int): DueLabel =
+            when {
+                daysUntilDue == 0 -> Today
+                daysUntilDue > 0 -> InDays(daysUntilDue)
+                else -> DaysOverdue(-daysUntilDue)
+            }
+    }
+}
+
+/**
+ * Wynik klasyfikacji jednej faktury na dany dzień.
+ *
+ * @property documentDueDate termin z dokumentu, gdy jest dokładnie jeden
+ * @property reminderDate data, od której liczymy przypomnienia: ręczna, a bez niej termin z
+ *   dokumentu
+ * @property daysUntilDue dni do terminu z dokumentu (ujemne po terminie); null bez jednego terminu
+ */
+data class InvoiceAssessment(
+    val stored: StoredInvoice,
+    val decision: LocalDecision,
+    val section: BuddySection,
+    val statusSource: StatusSource,
+    val reviewReason: ReviewReason?,
+    val documentDueDate: LocalDate?,
+    val reminderDate: LocalDate?,
+    val daysUntilDue: Int?,
+) {
+    val localId: String
+        get() = stored.localId
+
+    val invoice: BuddyInvoice
+        get() = stored.invoice
+
+    val dueLabel: DueLabel?
+        get() = daysUntilDue?.let(DueLabel::of)
+}

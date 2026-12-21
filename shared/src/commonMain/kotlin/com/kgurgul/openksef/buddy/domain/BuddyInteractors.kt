@@ -1,0 +1,150 @@
+/*
+ * Copyright 2026 dkijania (KSeF Buddy)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.kgurgul.openksef.buddy.domain
+
+import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
+import com.kgurgul.openksef.buddy.data.BuddyInvoiceStore
+import com.kgurgul.openksef.buddy.data.ImportResult
+import com.kgurgul.openksef.common.IDispatchersProvider
+import com.kgurgul.openksef.domain.ImmutableInteractor
+import com.kgurgul.openksef.domain.ResultInteractor
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+
+/**
+ * Strumień ocen wszystkich faktur, posortowanych od najpilniejszych, na bieżący dzień w Warszawie.
+ */
+class ObserveBuddyInvoicesInteractor(
+    dispatchersProvider: IDispatchersProvider,
+    private val store: BuddyInvoiceStore,
+    private val classifier: PaymentClassifier,
+    private val calendar: BuddyCalendar,
+) : ImmutableInteractor<Unit, List<InvoiceAssessment>>() {
+
+    override val dispatcher = dispatchersProvider.default
+
+    override fun createObservable(params: Unit): Flow<List<InvoiceAssessment>> =
+        combine(store.invoices, store.decisions) { invoices, decisions ->
+            classifier.assessAll(invoices, decisions, calendar.today())
+        }
+}
+
+/** Pobiera faktury ze źródła i zapisuje je lokalnie; duplikaty są pomijane, decyzje zostają. */
+class ImportBuddyInvoicesInteractor(
+    dispatchersProvider: IDispatchersProvider,
+    private val source: BuddyInvoiceSource,
+    private val store: BuddyInvoiceStore,
+) : ResultInteractor<Unit, Result<ImportResult>>() {
+
+    override val dispatcher = dispatchersProvider.io
+
+    override suspend fun doWork(params: Unit): Result<ImportResult> =
+        try {
+            Result.success(store.upsert(source.fetchReceivedInvoices()))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+}
+
+/** Zmiany decyzji lokalnej: oznaczenie zapłaty, cofnięcie i ręczny termin przypomnienia. */
+class UpdateInvoiceDecisionInteractor(
+    dispatchersProvider: IDispatchersProvider,
+    private val store: BuddyInvoiceStore,
+    private val notifier: BuddyNotifier,
+    private val calendar: BuddyCalendar,
+) : ResultInteractor<UpdateInvoiceDecisionInteractor.Params, Unit>() {
+
+    sealed interface Params {
+        val localId: String
+
+        data class MarkPaid(override val localId: String) : Params
+
+        data class ClearPaidMark(override val localId: String) : Params
+
+        data class SetReminderDate(
+            override val localId: String,
+            val date: kotlinx.datetime.LocalDate?,
+        ) : Params
+    }
+
+    override val dispatcher = dispatchersProvider.io
+
+    override suspend fun doWork(params: Params) {
+        when (params) {
+            is Params.MarkPaid -> {
+                store.markPaid(params.localId, calendar.now())
+                // Po zapłacie aktywny alert od razu znika.
+                notifier.cancel(params.localId)
+            }
+            is Params.ClearPaidMark -> store.clearPaidMark(params.localId)
+            is Params.SetReminderDate -> {
+                store.setReminderDate(params.localId, params.date)
+                // Stare przypomnienie dotyczy poprzedniej daty.
+                notifier.cancel(params.localId)
+            }
+        }
+    }
+}
+
+/** Wynik ręcznego sprawdzenia przypomnienia dla jednej faktury. */
+sealed interface ReminderCheckResult {
+    data class Shown(val reminder: BuddyReminder) : ReminderCheckResult
+
+    /** Reguły przypomnień nie przewidują dziś przypomnienia dla tej faktury. */
+    data object NotDueToday : ReminderCheckResult
+
+    /** Przypomnienie przysługuje, ale system nie pozwolił pokazać powiadomienia. */
+    data class Blocked(val reminder: BuddyReminder) : ReminderCheckResult
+
+    data object InvoiceNotFound : ReminderCheckResult
+}
+
+/**
+ * Stosuje [ReminderPolicy] do wybranej faktury na dziś i pokazuje prawdziwe lokalne powiadomienie.
+ * Używane przez debugową akcję „Sprawdź przypomnienie”; pomija tylko godzinę startu przypomnień.
+ */
+class CheckInvoiceReminderInteractor(
+    dispatchersProvider: IDispatchersProvider,
+    private val store: BuddyInvoiceStore,
+    private val classifier: PaymentClassifier,
+    private val policy: ReminderPolicy,
+    private val notifier: BuddyNotifier,
+    private val calendar: BuddyCalendar,
+) : ResultInteractor<String, ReminderCheckResult>() {
+
+    override val dispatcher = dispatchersProvider.io
+
+    override suspend fun doWork(params: String): ReminderCheckResult {
+        val stored =
+            store.invoices.first().firstOrNull { it.localId == params }
+                ?: return ReminderCheckResult.InvoiceNotFound
+        val decision = store.decisions.first()[params] ?: LocalDecision()
+        val today = calendar.today()
+        val assessment = classifier.assess(stored, decision, today)
+        val reminder =
+            policy.reminderFor(assessment, today) ?: return ReminderCheckResult.NotDueToday
+        return if (notifier.showReminder(reminder, assessment)) {
+            ReminderCheckResult.Shown(reminder)
+        } else {
+            ReminderCheckResult.Blocked(reminder)
+        }
+    }
+}
