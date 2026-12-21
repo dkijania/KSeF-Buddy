@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- KSeF Buddy. Aplikacja jest po polsku, więc teksty Buddy'ego są w katalogu domyślnym. -->
+<resources>
+    <string name="buddy_title">KSeF Buddy</string>
+    <string name="buddy_sample_data_banner">Dane przykładowe</string>
+    <string name="buddy_sample_data_hint">Fikcyjne faktury, tylko w wersji debug. Nic nie łączy się z KSeF.</string>
+    <string name="buddy_scope_hint">Aplikacja pokazuje, co wynika z faktury. Nie widzi Twoich przelewów: brak potwierdzenia oznacza „do sprawdzenia”, a nie pewny dług.</string>
+
+    <string name="buddy_section_overdue">Po terminie</string>
+    <string name="buddy_section_to_pay">Do zapłaty</string>
+    <string name="buddy_section_to_check">Do sprawdzenia</string>
+    <string name="buddy_section_paid">Zapłacone</string>
+    <string name="buddy_section_with_count">%1$s (%2$d)</string>
+    <string name="buddy_section_empty">Brak dokumentów</string>
+
+    <string name="buddy_due_today">dzisiaj</string>
+    <plurals name="buddy_due_in_days">
+        <item quantity="one">za %1$d dzień</item>
+        <item quantity="few">za %1$d dni</item>
+        <item quantity="many">za %1$d dni</item>
+        <item quantity="other">za %1$d dni</item>
+    </plurals>
+    <plurals name="buddy_due_overdue_days">
+        <item quantity="one">%1$d dzień po terminie</item>
+        <item quantity="few">%1$d dni po terminie</item>
+        <item quantity="many">%1$d dni po terminie</item>
+        <item quantity="other">%1$d dni po terminie</item>
+    </plurals>
+    <string name="buddy_row_due">Termin: %1$s</string>
+    <string name="buddy_row_reminder">Przypomnienie: %1$s</string>
+    <string name="buddy_row_no_due">Bez jednoznacznego terminu</string>
+
+    <string name="buddy_action_repeat_import">Powtórz import</string>
+    <string name="buddy_action_simulate_invoice">Symuluj nową fakturę</string>
+    <string name="buddy_import_result">Import: nowe %1$d, już znane %2$d</string>
+    <string name="buddy_import_failed">Nie udało się pobrać faktur. Lista pokazuje zapisane dane.</string>
+
+    <string name="buddy_status_marked_paid">Oznaczona przez Ciebie jako zapłacona</string>
+    <string name="buddy_status_document_paid">Zapłacono według faktury</string>
+    <string name="buddy_status_no_confirmation">Brak potwierdzenia zapłaty</string>
+    <string name="buddy_reason_no_due_date">Faktura nie podaje terminu płatności</string>
+    <string name="buddy_reason_multiple_due_dates">Faktura podaje kilka różnych terminów</string>
+    <string name="buddy_reason_partially_paid">Częściowo zapłacona: sprawdź pozostałą kwotę</string>
+    <string name="buddy_reason_correction">Korekta: saldo trzeba sprawdzić ręcznie</string>
+    <string name="buddy_reason_advance">Zaliczka lub rozliczenie: saldo trzeba sprawdzić ręcznie</string>
+    <string name="buddy_reason_non_positive">Kwota nie jest dodatnia: sprawdź dokument</string>
+
+    <string name="buddy_detail_title">Faktura</string>
+    <string name="buddy_detail_not_found">Nie znaleziono faktury. Mogła zniknąć po ponownym uruchomieniu trybu demo.</string>
+    <string name="buddy_detail_nip">NIP wystawcy</string>
+    <string name="buddy_detail_invoice_number">Numer faktury</string>
+    <string name="buddy_detail_ksef_number">Numer KSeF</string>
+    <string name="buddy_detail_issue_date">Data wystawienia</string>
+    <string name="buddy_detail_corrected">Korygowana faktura (KSeF)</string>
+
+    <string name="buddy_detail_section_due">Termin płatności</string>
+    <string name="buddy_detail_due_from_document">%1$s, z faktury (TerminPlatnosci)</string>
+    <string name="buddy_detail_due_description">Opis terminu z faktury: %1$s</string>
+    <string name="buddy_detail_due_none">Faktura nie podaje terminu płatności.</string>
+    <string name="buddy_detail_payment_date">Data zapłaty podana na fakturze: %1$s</string>
+    <string name="buddy_detail_reminder_manual">Twoje przypomnienie: %1$s (ustawione ręcznie, termin z faktury bez zmian)</string>
+    <string name="buddy_detail_reminder_auto">Przypomnienia liczone od terminu z faktury.</string>
+    <string name="buddy_detail_reminder_none">Brak przypomnień. Możesz ustawić własny termin.</string>
+
+    <string name="buddy_detail_section_status">Status</string>
+    <string name="buddy_detail_marked_paid_at">Oznaczono: %1$s</string>
+    <string name="buddy_detail_status_source_user">Źródło: Twoja decyzja zapisana na tym telefonie.</string>
+    <string name="buddy_detail_status_source_document">Źródło: dane z faktury.</string>
+
+    <string name="buddy_action_mark_paid">Oznacz jako zapłaconą</string>
+    <string name="buddy_action_clear_paid_mark">Cofnij oznaczenie</string>
+    <string name="buddy_action_set_reminder">Ustaw termin przypomnienia</string>
+    <string name="buddy_action_clear_reminder">Usuń ręczny termin</string>
+    <string name="buddy_action_check_reminder">Sprawdź przypomnienie (debug)</string>
+    <string name="buddy_mark_paid_hint">Oznaczenie zapisuje decyzję tylko na tym telefonie. Nie wykonuje przelewu i nie zmienia faktury w KSeF.</string>
+
+    <string name="buddy_marked_paid">Oznaczono jako zapłaconą</string>
+    <string name="buddy_paid_mark_cleared">Cofnięto oznaczenie</string>
+    <string name="buddy_reminder_set">Ustawiono termin przypomnienia</string>
+    <string name="buddy_reminder_cleared">Usunięto ręczny termin</string>
+    <string name="buddy_reminder_shown">Pokazano przypomnienie</string>
+    <string name="buddy_reminder_not_due">Według reguł dziś nie ma przypomnienia dla tej faktury (7, 3 i 1 dzień przed terminem, w dniu terminu i po nim).</string>
+    <string name="buddy_reminder_blocked">Powiadomienia są wyłączone. Włącz je w ustawieniach telefonu; lista działa bez nich.</string>
+
+    <string name="buddy_dialog_ok">Zapisz</string>
+    <string name="buddy_dialog_cancel">Anuluj</string>
+
+    <string name="buddy_login_demo">Tryb demo: dane przykładowe</string>
+</resources>

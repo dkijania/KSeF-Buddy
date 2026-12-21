@@ -16,6 +16,8 @@
 
 package com.kgurgul.openksef.ui.navigation
 
+// Zmodyfikowano na potrzeby KSeF Buddy (2026). Zob. NOTICE.
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,6 +29,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -36,6 +41,13 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.kgurgul.openksef.buddy.data.BuddyDebugActions
+import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
+import com.kgurgul.openksef.buddy.ui.BuddyDeepLinks
+import com.kgurgul.openksef.buddy.ui.detail.BuddyDetailScreen
+import com.kgurgul.openksef.buddy.ui.detail.BuddyDetailViewModel
+import com.kgurgul.openksef.buddy.ui.list.BuddyListScreen
+import com.kgurgul.openksef.buddy.ui.list.BuddyListViewModel
 import com.kgurgul.openksef.common.ObserveAsEvents
 import com.kgurgul.openksef.ui.invoicedetail.InvoiceDetailScreen
 import com.kgurgul.openksef.ui.invoicedetail.InvoiceDetailViewModel
@@ -52,6 +64,8 @@ import com.kgurgul.openksef.ui.settings.SellerConfigViewModel
 import com.kgurgul.openksef.ui.settings.SettingsScreen
 import com.kgurgul.openksef.ui.settings.SettingsViewModel
 import kotlinx.serialization.Serializable
+import org.koin.compose.getKoin
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -72,11 +86,33 @@ import org.koin.core.parameter.parametersOf
 
 @Serializable data object SellerConfigKey : NavKey
 
+/** Lista faktur zakupowych KSeF Buddy. */
+@Serializable data object BuddyListKey : NavKey
+
+/** Szczegóły faktury Buddy; [localId] to losowy identyfikator techniczny, nie numer faktury. */
+@Serializable data class BuddyDetailKey(val localId: String) : NavKey
+
 @Composable
 fun AppNavigation() {
     val backStack = remember { mutableStateListOf<Any>(LoginKey(autoLogin = true)) }
 
     val mainViewModel = koinViewModel<MainViewModel>()
+
+    // Ścieżka Buddy istnieje tylko, gdy DI dostarcza źródło faktur (na razie: demo w debug).
+    val koin = getKoin()
+    val isBuddyAvailable = remember { koin.getOrNull<BuddyInvoiceSource>() != null }
+    val isBuddyDemoAvailable = remember { koin.getOrNull<BuddyDebugActions>() != null }
+    val buddyDeepLinks = koinInject<BuddyDeepLinks>()
+    val pendingBuddyInvoice by buddyDeepLinks.pendingInvoice.collectAsState()
+    LaunchedEffect(pendingBuddyInvoice) {
+        val localId = pendingBuddyInvoice ?: return@LaunchedEffect
+        if (isBuddyAvailable) {
+            backStack.clear()
+            backStack.add(BuddyListKey)
+            backStack.add(BuddyDetailKey(localId))
+        }
+        buddyDeepLinks.consume(localId)
+    }
 
     ObserveAsEvents(mainViewModel.events) { event ->
         when (event) {
@@ -107,6 +143,15 @@ fun AppNavigation() {
                                 backStack.clear()
                                 backStack.add(InvoiceListKey)
                             },
+                            onDemoClick =
+                                if (isBuddyDemoAvailable) {
+                                    {
+                                        backStack.clear()
+                                        backStack.add(BuddyListKey)
+                                    }
+                                } else {
+                                    null
+                                },
                         )
                     }
 
@@ -151,6 +196,24 @@ fun AppNavigation() {
                             viewModel = viewModel,
                             onNavigateBack = { backStack.removeLastOrNull() },
                             onSellerConfigClick = { backStack.add(SellerConfigKey) },
+                        )
+                    }
+
+                    entry<BuddyListKey> {
+                        BuddyListScreen(
+                            viewModel = koinViewModel<BuddyListViewModel>(),
+                            onInvoiceClick = { localId -> backStack.add(BuddyDetailKey(localId)) },
+                        )
+                    }
+
+                    entry<BuddyDetailKey> { key ->
+                        val viewModel =
+                            koinViewModel<BuddyDetailViewModel>(key = key.localId) {
+                                parametersOf(key.localId)
+                            }
+                        BuddyDetailScreen(
+                            viewModel = viewModel,
+                            onNavigateBack = { backStack.removeLastOrNull() },
                         )
                     }
 

@@ -16,6 +16,22 @@
 
 package com.kgurgul.openksef.di
 
+// Zmodyfikowano na potrzeby KSeF Buddy (2026). Zob. NOTICE.
+
+import com.kgurgul.openksef.buddy.data.BuddyInvoiceStore
+import com.kgurgul.openksef.buddy.data.InMemoryBuddyInvoiceStore
+import com.kgurgul.openksef.buddy.domain.BuddyCalendar
+import com.kgurgul.openksef.buddy.domain.BuddyNotifier
+import com.kgurgul.openksef.buddy.domain.CheckInvoiceReminderInteractor
+import com.kgurgul.openksef.buddy.domain.ImportBuddyInvoicesInteractor
+import com.kgurgul.openksef.buddy.domain.ObserveBuddyInvoicesInteractor
+import com.kgurgul.openksef.buddy.domain.PaymentClassifier
+import com.kgurgul.openksef.buddy.domain.ReminderPolicy
+import com.kgurgul.openksef.buddy.domain.UpdateInvoiceDecisionInteractor
+import com.kgurgul.openksef.buddy.domain.defaultBuddyNotifier
+import com.kgurgul.openksef.buddy.ui.BuddyDeepLinks
+import com.kgurgul.openksef.buddy.ui.detail.BuddyDetailViewModel
+import com.kgurgul.openksef.buddy.ui.list.BuddyListViewModel
 import com.kgurgul.openksef.common.DefaultDispatchersProvider
 import com.kgurgul.openksef.common.IDispatchersProvider
 import com.kgurgul.openksef.data.SessionEventBus
@@ -144,4 +160,21 @@ val appModule = module {
     viewModelOf(::SendInvoiceViewModel)
     viewModelOf(::SellerConfigViewModel)
     viewModelOf(::SettingsViewModel)
+
+    // KSeF Buddy. Źródło faktur (BuddyInvoiceSource) i akcje debug (BuddyDebugActions) dostarcza
+    // moduł wariantu builda; bez źródła ścieżka Buddy jest niedostępna.
+    single { BuddyCalendar() }
+    single { PaymentClassifier() }
+    single { ReminderPolicy() }
+    single<BuddyInvoiceStore> { InMemoryBuddyInvoiceStore() }
+    single<BuddyNotifier> { defaultBuddyNotifier() }
+    single { BuddyDeepLinks() }
+    factoryOf(::ObserveBuddyInvoicesInteractor)
+    factoryOf(::ImportBuddyInvoicesInteractor)
+    factoryOf(::UpdateInvoiceDecisionInteractor)
+    factoryOf(::CheckInvoiceReminderInteractor)
+    viewModel { BuddyListViewModel(get(), get(), get(), getOrNull()) }
+    viewModel { params ->
+        BuddyDetailViewModel(params.get(), get(), get(), get(), get(), getOrNull())
+    }
 }

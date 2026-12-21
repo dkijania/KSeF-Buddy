@@ -16,6 +16,8 @@
 
 package com.kgurgul.openksef.ui.login
 
+// Zmodyfikowano na potrzeby KSeF Buddy (2026). Zob. NOTICE.
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -47,6 +49,7 @@ import openksef.shared.generated.resources.app_name
 import openksef.shared.generated.resources.app_subtitle
 import openksef.shared.generated.resources.biometric_prompt_subtitle
 import openksef.shared.generated.resources.biometric_prompt_title
+import openksef.shared.generated.resources.buddy_login_demo
 import openksef.shared.generated.resources.login_environment_label
 import openksef.shared.generated.resources.login_nip_label
 import openksef.shared.generated.resources.login_nip_placeholder
@@ -57,7 +60,11 @@ import openksef.shared.generated.resources.login_token_label
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-fun LoginScreen(viewModel: LoginViewModel, onLoginSuccess: () -> Unit) {
+fun LoginScreen(
+    viewModel: LoginViewModel,
+    onLoginSuccess: () -> Unit,
+    onDemoClick: (() -> Unit)? = null,
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -99,6 +106,7 @@ fun LoginScreen(viewModel: LoginViewModel, onLoginSuccess: () -> Unit) {
         onUnlockClick = onUnlockClick,
         onUseCredentialsClick = viewModel::onUseCredentialsClick,
         snackbarHostState = snackbarHostState,
+        onDemoClick = onDemoClick,
     )
 }
 
@@ -114,6 +122,7 @@ fun LoginScreen(
     onUnlockClick: () -> Unit,
     onUseCredentialsClick: () -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    onDemoClick: (() -> Unit)? = null,
 ) {
     val focusManager = LocalFocusManager.current
 
@@ -268,6 +277,17 @@ fun LoginScreen(
                         )
                     } else {
                         Text(stringResource(Res.string.login_sign_in))
+                    }
+                }
+
+                if (onDemoClick != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedButton(
+                        onClick = onDemoClick,
+                        enabled = !uiState.isLoading,
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                    ) {
+                        Text(stringResource(Res.string.buddy_login_demo))
                     }
                 }
 
