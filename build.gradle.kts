@@ -1,3 +1,5 @@
+// Zmodyfikowano na potrzeby KSeF Buddy (2026). Zob. NOTICE.
+import com.diffplug.gradle.spotless.KotlinExtension
 import com.diffplug.gradle.spotless.SpotlessExtension
 
 plugins {
@@ -18,8 +20,18 @@ plugins {
 configure<SpotlessExtension> {
     kotlin {
         target("**/*.kt")
-        targetExclude("**/build/**/*.kt", "spotless/**/*.kt")
+        targetExclude("**/build/**/*.kt", "spotless/**/*.kt", BUDDY_SOURCES)
         ktfmt(libs.ktfmt.get().version).kotlinlangStyle()
         licenseHeaderFile(rootProject.file("spotless/copyright.kt"))
     }
+    // Nowe pliki KSeF Buddy (pakiety `buddy`) mają własny nagłówek; pliki upstreamu zachowują
+    // nagłówek KG Soft. Zob. NOTICE.
+    format("kotlinBuddy", KotlinExtension::class.java) {
+        target(BUDDY_SOURCES)
+        targetExclude("**/build/**/*.kt")
+        ktfmt(libs.ktfmt.get().version).kotlinlangStyle()
+        licenseHeaderFile(rootProject.file("spotless/copyright-buddy.kt"))
+    }
 }
+
+val BUDDY_SOURCES = "**/buddy/**/*.kt"

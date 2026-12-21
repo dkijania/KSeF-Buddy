@@ -1,3 +1,9 @@
+> **KSeF Buddy** — ten fork rozwija aplikację na Androida do pilnowania terminów płatności faktur
+> zakupowych z KSeF. Plan prac: [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), stan prac w
+> [Issues](https://github.com/dkijania/KSeF-Buddy/issues). Fork nie jest powiązany z Ministerstwem
+> Finansów ani wspierany przez autora Open KSeF; zob. [NOTICE](NOTICE). Poniżej oryginalny opis
+> projektu Open KSeF.
+
 <div align="center">
 
 <img src="docs/icon.png" alt="Open KSeF logo" width="128" height="128" />

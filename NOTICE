@@ -1,0 +1,14 @@
+KSeF Buddy
+https://github.com/dkijania/KSeF-Buddy
+
+Ten projekt jest forkiem projektu Open KSeF:
+https://github.com/kamgurgul/Open-KSeF
+Copyright KG Soft, licencja Apache License, Version 2.0 (zob. plik LICENSE).
+
+Modyfikacje i nowe pliki: Copyright 2026 dkijania, licencja Apache License, Version 2.0.
+Pliki z upstreamu zmienione na potrzeby KSeF Buddy mają komentarz
+„Zmodyfikowano na potrzeby KSeF Buddy”. Pełna lista zmian jest w historii git.
+
+KSeF Buddy nie jest aplikacją Ministerstwa Finansów ani Krajowej Administracji
+Skarbowej i nie jest z nimi powiązany. Nie jest też wspierany przez autora projektu
+Open KSeF. Nazwa „KSeF” odnosi się wyłącznie do systemu, z którym aplikacja się łączy.
