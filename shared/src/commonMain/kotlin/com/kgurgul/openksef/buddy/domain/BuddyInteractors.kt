@@ -26,6 +26,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.datetime.LocalDateTime
 
 /**
  * Strumień ocen wszystkich faktur, posortowanych od najpilniejszych, na bieżący dzień w Warszawie.
@@ -64,7 +65,7 @@ class ImportBuddyInvoicesInteractor(
         }
 }
 
-/** Zmiany decyzji lokalnej: oznaczenie zapłaty, cofnięcie i ręczny termin przypomnienia. */
+/** Zmiany decyzji lokalnej: oznaczenie zapłaty, cofnięcie i przypomnienia faktury. */
 class UpdateInvoiceDecisionInteractor(
     dispatchersProvider: IDispatchersProvider,
     private val store: BuddyInvoiceStore,
@@ -79,10 +80,12 @@ class UpdateInvoiceDecisionInteractor(
 
         data class ClearPaidMark(override val localId: String) : Params
 
-        data class SetReminderDate(
-            override val localId: String,
-            val date: kotlinx.datetime.LocalDate?,
-        ) : Params
+        data class AddCustomReminder(override val localId: String, val at: LocalDateTime) : Params
+
+        data class RemoveCustomReminder(override val localId: String, val at: LocalDateTime) :
+            Params
+
+        data class SetAutoReminders(override val localId: String, val enabled: Boolean) : Params
     }
 
     override val dispatcher = dispatchersProvider.io
@@ -95,10 +98,14 @@ class UpdateInvoiceDecisionInteractor(
                 notifier.cancel(params.localId)
             }
             is Params.ClearPaidMark -> store.clearPaidMark(params.localId)
-            is Params.SetReminderDate -> {
-                store.setReminderDate(params.localId, params.date)
-                // Stare przypomnienie dotyczy poprzedniej daty.
+            is Params.AddCustomReminder -> store.addCustomReminder(params.localId, params.at)
+            is Params.RemoveCustomReminder -> {
+                store.removeCustomReminder(params.localId, params.at)
                 notifier.cancel(params.localId)
+            }
+            is Params.SetAutoReminders -> {
+                store.setAutoRemindersOff(params.localId, off = !params.enabled)
+                if (!params.enabled) notifier.cancel(params.localId)
             }
         }
     }
@@ -108,7 +115,7 @@ class UpdateInvoiceDecisionInteractor(
 sealed interface ReminderCheckResult {
     data class Shown(val reminder: BuddyReminder) : ReminderCheckResult
 
-    /** Reguły przypomnień nie przewidują dziś przypomnienia dla tej faktury. */
+    /** Ani reguły, ani własne przypomnienia nie przewidują dziś przypomnienia tej faktury. */
     data object NotDueToday : ReminderCheckResult
 
     /** Przypomnienie przysługuje, ale system nie pozwolił pokazać powiadomienia. */
@@ -118,14 +125,16 @@ sealed interface ReminderCheckResult {
 }
 
 /**
- * Stosuje [ReminderPolicy] do wybranej faktury na dziś i pokazuje prawdziwe lokalne powiadomienie.
- * Używane przez debugową akcję „Sprawdź przypomnienie”; pomija tylko godzinę startu przypomnień.
+ * Sprawdza plan przypomnień wybranej faktury na dziś i pokazuje pierwsze z nich jako prawdziwe
+ * lokalne powiadomienie. Używane przez debugową akcję „Sprawdź przypomnienie”; pomija tylko
+ * godzinę, o której przypomnienie byłoby wysłane.
  */
 class CheckInvoiceReminderInteractor(
     dispatchersProvider: IDispatchersProvider,
     private val store: BuddyInvoiceStore,
     private val classifier: PaymentClassifier,
-    private val policy: ReminderPolicy,
+    private val planner: ReminderPlanner,
+    private val settingsStore: ReminderSettingsStore,
     private val notifier: BuddyNotifier,
     private val calendar: BuddyCalendar,
 ) : ResultInteractor<String, ReminderCheckResult>() {
@@ -140,7 +149,8 @@ class CheckInvoiceReminderInteractor(
         val today = calendar.today()
         val assessment = classifier.assess(stored, decision, today)
         val reminder =
-            policy.reminderFor(assessment, today) ?: return ReminderCheckResult.NotDueToday
+            planner.remindersOn(assessment, settingsStore.settings.value, today).firstOrNull()
+                ?: return ReminderCheckResult.NotDueToday
         return if (notifier.showReminder(reminder, assessment)) {
             ReminderCheckResult.Shown(reminder)
         } else {

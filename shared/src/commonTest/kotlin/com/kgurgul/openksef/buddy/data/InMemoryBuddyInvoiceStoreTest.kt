@@ -26,6 +26,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.atTime
 
 class InMemoryBuddyInvoiceStoreTest {
 
@@ -57,13 +58,18 @@ class InMemoryBuddyInvoiceStoreTest {
         store.upsert(listOf(testInvoice(1, dueDates = listOf(TODAY))))
         val paidAt = warsawInstant(TODAY)
         store.markPaid("local-1", paidAt)
-        store.setReminderDate("local-1", TODAY.plusDays(2))
+        store.addCustomReminder("local-1", TODAY.plusDays(2).atTime(9, 30))
+        store.setAutoRemindersOff("local-1", true)
 
         // Wystawca „zmienił” dane, a import przychodzi ponownie.
         store.upsert(listOf(testInvoice(1, dueDates = listOf(TODAY.plusDays(5)))))
 
         assertEquals(
-            LocalDecision(markedPaidAt = paidAt, reminderDate = TODAY.plusDays(2)),
+            LocalDecision(
+                markedPaidAt = paidAt,
+                customReminders = listOf(TODAY.plusDays(2).atTime(9, 30)),
+                autoRemindersOff = true,
+            ),
             store.decisions.value["local-1"],
         )
         assertEquals(
@@ -73,22 +79,38 @@ class InMemoryBuddyInvoiceStoreTest {
     }
 
     @Test
-    fun clearPaidMark_keepsManualReminderDate() = runTest {
+    fun clearPaidMark_keepsCustomReminders() = runTest {
         store.upsert(listOf(testInvoice(1)))
         store.markPaid("local-1", warsawInstant(TODAY))
-        store.setReminderDate("local-1", TODAY)
+        store.addCustomReminder("local-1", TODAY.atTime(18, 0))
 
         store.clearPaidMark("local-1")
 
-        assertEquals(LocalDecision(reminderDate = TODAY), store.decisions.value["local-1"])
+        assertEquals(
+            LocalDecision(customReminders = listOf(TODAY.atTime(18, 0))),
+            store.decisions.value["local-1"],
+        )
+    }
+
+    @Test
+    fun customReminders_areSortedAndNotDuplicated() = runTest {
+        store.upsert(listOf(testInvoice(1)))
+        store.addCustomReminder("local-1", TODAY.plusDays(2).atTime(8, 0))
+        store.addCustomReminder("local-1", TODAY.atTime(18, 0))
+        store.addCustomReminder("local-1", TODAY.atTime(18, 0))
+
+        assertEquals(
+            listOf(TODAY.atTime(18, 0), TODAY.plusDays(2).atTime(8, 0)),
+            store.decisions.value["local-1"]?.customReminders,
+        )
     }
 
     @Test
     fun emptyDecision_isRemoved() = runTest {
         store.upsert(listOf(testInvoice(1)))
-        store.setReminderDate("local-1", TODAY)
+        store.addCustomReminder("local-1", TODAY.atTime(18, 0))
 
-        store.setReminderDate("local-1", null)
+        store.removeCustomReminder("local-1", TODAY.atTime(18, 0))
 
         assertTrue(store.decisions.value.isEmpty())
     }

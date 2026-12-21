@@ -16,16 +16,22 @@
 
 package com.kgurgul.openksef.buddy.ui
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import com.kgurgul.openksef.buddy.domain.BuddyReminder
 import com.kgurgul.openksef.buddy.domain.BuddySection
 import com.kgurgul.openksef.buddy.domain.DueLabel
 import com.kgurgul.openksef.buddy.domain.InvoiceAssessment
+import com.kgurgul.openksef.buddy.domain.ReminderType
 import com.kgurgul.openksef.buddy.domain.ReviewReason
 import com.kgurgul.openksef.buddy.domain.StatusSource
 import com.kgurgul.openksef.common.UiText
 import com.kgurgul.openksef.domain.date.DateFormatter
 import com.kgurgul.openksef.domain.money.Money
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import openksef.shared.generated.resources.Res
 import openksef.shared.generated.resources.buddy_due_in_days
 import openksef.shared.generated.resources.buddy_due_overdue_days
@@ -36,6 +42,11 @@ import openksef.shared.generated.resources.buddy_reason_multiple_due_dates
 import openksef.shared.generated.resources.buddy_reason_no_due_date
 import openksef.shared.generated.resources.buddy_reason_non_positive
 import openksef.shared.generated.resources.buddy_reason_partially_paid
+import openksef.shared.generated.resources.buddy_reminder_at
+import openksef.shared.generated.resources.buddy_reminder_before
+import openksef.shared.generated.resources.buddy_reminder_check
+import openksef.shared.generated.resources.buddy_reminder_custom
+import openksef.shared.generated.resources.buddy_reminder_due_day
 import openksef.shared.generated.resources.buddy_section_overdue
 import openksef.shared.generated.resources.buddy_section_paid
 import openksef.shared.generated.resources.buddy_section_to_check
@@ -52,6 +63,42 @@ fun formatAmount(amount: Money, currency: String): String =
     "${amount.toFormattedString(currencyCode = currency, hideCurrencySymbol = true)} $currency"
 
 fun formatDate(date: LocalDate): String = DateFormatter.format(date.toString())
+
+/** Godzina w formacie 24-godzinnym, np. „09:05”. */
+fun formatTime(time: LocalTime): String =
+    "${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}"
+
+@Composable
+fun formatDateTime(at: LocalDateTime): String =
+    stringResource(Res.string.buddy_reminder_at, formatDate(at.date), formatTime(at.time))
+
+/** Np. „23.12.2026, 09:00 · 3 dni przed terminem” albo „… · Twoje przypomnienie”. */
+@Composable
+fun reminderText(reminder: BuddyReminder): String {
+    val kind =
+        when (reminder.type) {
+            ReminderType.PAYMENT_UPCOMING ->
+                pluralStringResource(
+                    Res.plurals.buddy_reminder_before,
+                    reminder.days,
+                    reminder.days,
+                )
+            ReminderType.PAYMENT_DUE_TODAY -> stringResource(Res.string.buddy_reminder_due_day)
+            ReminderType.PAYMENT_OVERDUE ->
+                pluralStringResource(
+                    Res.plurals.buddy_due_overdue_days,
+                    reminder.days,
+                    reminder.days,
+                )
+            ReminderType.CHECK_DOCUMENT -> stringResource(Res.string.buddy_reminder_check)
+        }
+    val parts = buildList {
+        add(formatDateTime(reminder.at))
+        if (reminder.isCustom) add(stringResource(Res.string.buddy_reminder_custom))
+        add(kind)
+    }
+    return parts.joinToString(" · ")
+}
 
 @Composable
 fun dueLabelText(label: DueLabel): String =
@@ -73,6 +120,15 @@ fun sectionTitle(section: BuddySection): String =
             BuddySection.PAID -> Res.string.buddy_section_paid
         }
     )
+
+@Composable
+fun sectionColor(section: BuddySection): Color =
+    when (section) {
+        BuddySection.OVERDUE -> MaterialTheme.colorScheme.error
+        BuddySection.TO_PAY -> MaterialTheme.colorScheme.primary
+        BuddySection.TO_CHECK -> MaterialTheme.colorScheme.tertiary
+        BuddySection.PAID -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
 /** Krótki opis statusu: decyzja użytkowniczki, dane z faktury albo powód sprawdzenia. */
 @Composable

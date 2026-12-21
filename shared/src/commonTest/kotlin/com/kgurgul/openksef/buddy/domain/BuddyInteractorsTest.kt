@@ -32,6 +32,8 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.atTime
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BuddyInteractorsTest {
@@ -44,13 +46,15 @@ class BuddyInteractorsTest {
     private val source = FakeBuddySource(listOf(testInvoice(1, dueDates = listOf(TODAY))))
 
     private val import = ImportBuddyInvoicesInteractor(dispatchers, source, store)
+    private val settingsStore = InMemoryReminderSettingsStore()
     private val update = UpdateInvoiceDecisionInteractor(dispatchers, store, notifier, calendar)
     private val check =
         CheckInvoiceReminderInteractor(
             dispatchers,
             store,
             PaymentClassifier(),
-            ReminderPolicy(),
+            ReminderPlanner(),
+            settingsStore,
             notifier,
             calendar,
         )
@@ -92,7 +96,9 @@ class BuddyInteractorsTest {
         val result = check("local-1")
 
         assertEquals(
-            ReminderCheckResult.Shown(BuddyReminder("local-1", ReminderType.PAYMENT_DUE_TODAY, 0)),
+            ReminderCheckResult.Shown(
+                BuddyReminder("local-1", TODAY.atTime(9, 0), ReminderType.PAYMENT_DUE_TODAY, 0)
+            ),
             result,
         )
         assertEquals(1, notifier.shown.size)
@@ -122,5 +128,63 @@ class BuddyInteractorsTest {
 
         assertEquals(ReminderCheckResult.NotDueToday, check("local-1"))
         assertEquals(ReminderCheckResult.InvoiceNotFound, check("missing"))
+    }
+
+    @Test
+    fun checkReminder_usesCurrentSettingsAndCustomReminders() = runTest {
+        source.invoices = listOf(testInvoice(2, dueDates = listOf(TODAY.plusDays(5))))
+        import()
+        settingsStore.update { it.copy(daysBefore = setOf(5), time = LocalTime(7, 30)) }
+
+        assertEquals(
+            ReminderCheckResult.Shown(
+                BuddyReminder("local-1", TODAY.atTime(7, 30), ReminderType.PAYMENT_UPCOMING, 5)
+            ),
+            check("local-1"),
+        )
+
+        settingsStore.update { ReminderSettings(enabled = false) }
+        assertEquals(ReminderCheckResult.NotDueToday, check("local-1"))
+
+        update(
+            UpdateInvoiceDecisionInteractor.Params.AddCustomReminder(
+                "local-1",
+                TODAY.atTime(20, 0),
+            )
+        )
+        assertEquals(
+            ReminderCheckResult.Shown(
+                BuddyReminder(
+                    "local-1",
+                    TODAY.atTime(20, 0),
+                    ReminderType.PAYMENT_UPCOMING,
+                    5,
+                    isCustom = true,
+                )
+            ),
+            check("local-1"),
+        )
+    }
+
+    @Test
+    fun customReminders_addRemoveAndAutoSwitch_cancelAlertsWhenReduced() = runTest {
+        import()
+        val at = TODAY.plusDays(1).atTime(8, 0)
+
+        update(UpdateInvoiceDecisionInteractor.Params.AddCustomReminder("local-1", at))
+        assertEquals(listOf(at), store.decisions.value["local-1"]?.customReminders)
+        assertTrue(notifier.cancelled.isEmpty())
+
+        update(UpdateInvoiceDecisionInteractor.Params.RemoveCustomReminder("local-1", at))
+        assertEquals(null, store.decisions.value["local-1"])
+        assertEquals(listOf("local-1"), notifier.cancelled)
+
+        update(UpdateInvoiceDecisionInteractor.Params.SetAutoReminders("local-1", enabled = false))
+        assertEquals(true, store.decisions.value["local-1"]?.autoRemindersOff)
+        assertEquals(listOf("local-1", "local-1"), notifier.cancelled)
+
+        update(UpdateInvoiceDecisionInteractor.Params.SetAutoReminders("local-1", enabled = true))
+        assertEquals(null, store.decisions.value["local-1"])
+        assertEquals(2, notifier.cancelled.size)
     }
 }

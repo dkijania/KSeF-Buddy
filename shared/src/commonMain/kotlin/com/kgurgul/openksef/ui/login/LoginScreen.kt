@@ -18,6 +18,7 @@ package com.kgurgul.openksef.ui.login
 
 // Zmodyfikowano na potrzeby KSeF Buddy (2026). Zob. NOTICE.
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -50,6 +51,8 @@ import openksef.shared.generated.resources.app_subtitle
 import openksef.shared.generated.resources.biometric_prompt_subtitle
 import openksef.shared.generated.resources.biometric_prompt_title
 import openksef.shared.generated.resources.buddy_login_demo
+import openksef.shared.generated.resources.buddy_logo
+import openksef.shared.generated.resources.buddy_token_guide_link
 import openksef.shared.generated.resources.login_environment_label
 import openksef.shared.generated.resources.login_nip_label
 import openksef.shared.generated.resources.login_nip_placeholder
@@ -57,6 +60,7 @@ import openksef.shared.generated.resources.login_remember_credentials
 import openksef.shared.generated.resources.login_require_biometrics
 import openksef.shared.generated.resources.login_sign_in
 import openksef.shared.generated.resources.login_token_label
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -64,6 +68,7 @@ fun LoginScreen(
     viewModel: LoginViewModel,
     onLoginSuccess: () -> Unit,
     onDemoClick: (() -> Unit)? = null,
+    onTokenGuideClick: (() -> Unit)? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -107,6 +112,7 @@ fun LoginScreen(
         onUseCredentialsClick = viewModel::onUseCredentialsClick,
         snackbarHostState = snackbarHostState,
         onDemoClick = onDemoClick,
+        onTokenGuideClick = onTokenGuideClick,
     )
 }
 
@@ -123,6 +129,7 @@ fun LoginScreen(
     onUseCredentialsClick: () -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onDemoClick: (() -> Unit)? = null,
+    onTokenGuideClick: (() -> Unit)? = null,
 ) {
     val focusManager = LocalFocusManager.current
 
@@ -148,7 +155,15 @@ fun LoginScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Spacer(modifier = Modifier.height(48.dp))
+                Spacer(modifier = Modifier.height(32.dp))
+
+                Image(
+                    painter = painterResource(Res.drawable.buddy_logo),
+                    contentDescription = null,
+                    modifier = Modifier.size(112.dp),
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
                     text = stringResource(Res.string.app_name),
@@ -196,7 +211,16 @@ fun LoginScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                if (onTokenGuideClick != null) {
+                    TextButton(
+                        onClick = onTokenGuideClick,
+                        modifier = Modifier.align(Alignment.End),
+                    ) {
+                        Text(stringResource(Res.string.buddy_token_guide_link))
+                    }
+                } else {
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
 
                 Text(
                     text = stringResource(Res.string.login_environment_label),

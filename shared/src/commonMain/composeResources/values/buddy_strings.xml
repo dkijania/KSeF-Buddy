@@ -58,9 +58,6 @@
     <string name="buddy_detail_due_description">Opis terminu z faktury: %1$s</string>
     <string name="buddy_detail_due_none">Faktura nie podaje terminu płatności.</string>
     <string name="buddy_detail_payment_date">Data zapłaty podana na fakturze: %1$s</string>
-    <string name="buddy_detail_reminder_manual">Twoje przypomnienie: %1$s (ustawione ręcznie, termin z faktury bez zmian)</string>
-    <string name="buddy_detail_reminder_auto">Przypomnienia liczone od terminu z faktury.</string>
-    <string name="buddy_detail_reminder_none">Brak przypomnień. Możesz ustawić własny termin.</string>
 
     <string name="buddy_detail_section_status">Status</string>
     <string name="buddy_detail_marked_paid_at">Oznaczono: %1$s</string>
@@ -69,18 +66,136 @@
 
     <string name="buddy_action_mark_paid">Oznacz jako zapłaconą</string>
     <string name="buddy_action_clear_paid_mark">Cofnij oznaczenie</string>
-    <string name="buddy_action_set_reminder">Ustaw termin przypomnienia</string>
-    <string name="buddy_action_clear_reminder">Usuń ręczny termin</string>
     <string name="buddy_action_check_reminder">Sprawdź przypomnienie (debug)</string>
     <string name="buddy_mark_paid_hint">Oznaczenie zapisuje decyzję tylko na tym telefonie. Nie wykonuje przelewu i nie zmienia faktury w KSeF.</string>
 
     <string name="buddy_marked_paid">Oznaczono jako zapłaconą</string>
     <string name="buddy_paid_mark_cleared">Cofnięto oznaczenie</string>
-    <string name="buddy_reminder_set">Ustawiono termin przypomnienia</string>
-    <string name="buddy_reminder_cleared">Usunięto ręczny termin</string>
     <string name="buddy_reminder_shown">Pokazano przypomnienie</string>
-    <string name="buddy_reminder_not_due">Według reguł dziś nie ma przypomnienia dla tej faktury (7, 3 i 1 dzień przed terminem, w dniu terminu i po nim).</string>
     <string name="buddy_reminder_blocked">Powiadomienia są wyłączone. Włącz je w ustawieniach telefonu; lista działa bez nich.</string>
+
+    <string name="buddy_reminder_not_due">Dziś nie ma przypomnienia dla tej faktury: ani według ustawień, ani Twojego.</string>
+    <string name="buddy_reminder_added">Dodano przypomnienie</string>
+    <string name="buddy_reminder_removed">Usunięto przypomnienie</string>
+    <string name="buddy_reminder_in_past">Wybierz datę i godzinę w przyszłości</string>
+    <string name="buddy_auto_reminders_on">Włączono automatyczne przypomnienia dla tej faktury</string>
+    <string name="buddy_auto_reminders_off">Wyłączono automatyczne przypomnienia dla tej faktury</string>
+
+    <!-- Opis przypomnienia -->
+    <string name="buddy_reminder_at">%1$s, %2$s</string>
+    <plurals name="buddy_reminder_before">
+        <item quantity="one">%1$d dzień przed terminem</item>
+        <item quantity="few">%1$d dni przed terminem</item>
+        <item quantity="many">%1$d dni przed terminem</item>
+        <item quantity="other">%1$d dni przed terminem</item>
+    </plurals>
+    <string name="buddy_reminder_due_day">w dniu terminu</string>
+    <string name="buddy_reminder_check">sprawdzenie dokumentu</string>
+    <string name="buddy_reminder_custom">Twoje przypomnienie</string>
+
+    <!-- Szczegóły: przypomnienia faktury -->
+    <string name="buddy_detail_section_reminders">Przypomnienia</string>
+    <string name="buddy_detail_next_reminder">Najbliższe: %1$s</string>
+    <string name="buddy_detail_no_next_reminder">Brak zaplanowanych przypomnień.</string>
+    <string name="buddy_detail_paid_no_reminders">Zapłacona faktura nie przypomina.</string>
+    <string name="buddy_detail_auto_reminders">Automatyczne przypomnienia</string>
+    <string name="buddy_detail_auto_reminders_hint">Według ustawień, od terminu z faktury.</string>
+    <string name="buddy_detail_auto_reminders_global_off">Wyłączone dla wszystkich faktur w ustawieniach przypomnień.</string>
+    <string name="buddy_detail_custom_reminders">Twoje przypomnienia</string>
+    <string name="buddy_detail_custom_reminder_past">%1$s (minęło)</string>
+    <string name="buddy_action_add_reminder">Dodaj przypomnienie</string>
+    <string name="buddy_action_remove_reminder">Usuń przypomnienie</string>
+    <string name="buddy_dialog_next">Dalej</string>
+    <string name="buddy_time_picker_title">Godzina przypomnienia</string>
+
+    <!-- Ustawienia przypomnień -->
+    <string name="buddy_action_reminder_settings">Ustawienia przypomnień</string>
+    <string name="buddy_settings_title">Przypomnienia</string>
+    <string name="buddy_settings_background_note">Ta wersja nie wysyła jeszcze przypomnień w tle. Plan poniżej pokazuje, kiedy będą się pojawiać.</string>
+    <string name="buddy_settings_enabled">Automatyczne przypomnienia</string>
+    <string name="buddy_settings_enabled_hint">Liczone od terminu płatności z faktury. Twoje przypomnienia ustawione w fakturze działają zawsze.</string>
+    <string name="buddy_settings_time">Godzina przypomnień</string>
+    <string name="buddy_settings_time_hint">Czas polski</string>
+    <string name="buddy_settings_days_before">Przed terminem</string>
+    <plurals name="buddy_settings_days_chip">
+        <item quantity="one">%1$d dzień</item>
+        <item quantity="few">%1$d dni</item>
+        <item quantity="many">%1$d dni</item>
+        <item quantity="other">%1$d dni</item>
+    </plurals>
+    <string name="buddy_settings_due_day">W dniu terminu</string>
+    <string name="buddy_settings_overdue">Po terminie</string>
+    <string name="buddy_overdue_daily">Codziennie</string>
+    <string name="buddy_overdue_every_3_days">Co 3 dni</string>
+    <string name="buddy_overdue_weekly">Co tydzień</string>
+    <string name="buddy_overdue_off">Wcale</string>
+    <string name="buddy_settings_to_check">Faktury do sprawdzenia</string>
+    <string name="buddy_settings_to_check_hint">Np. korekty i faktury częściowo zapłacone, jeśli mają termin.</string>
+    <string name="buddy_settings_upcoming">Najbliższe przypomnienia (31 dni)</string>
+    <string name="buddy_settings_upcoming_empty">Brak przypomnień w najbliższych 31 dniach.</string>
+    <string name="buddy_settings_restore">Przywróć domyślne</string>
+
+    <!-- Widok kalendarza -->
+    <string name="buddy_view_list">Lista</string>
+    <string name="buddy_view_calendar">Kalendarz</string>
+    <string name="buddy_range_week">Tydzień</string>
+    <string name="buddy_range_two_weeks">2 tygodnie</string>
+    <string name="buddy_range_month">Miesiąc</string>
+    <string name="buddy_calendar_previous">Poprzedni okres</string>
+    <string name="buddy_calendar_next">Następny okres</string>
+    <string name="buddy_calendar_today">Dziś</string>
+    <string name="buddy_calendar_range_title">%1$s – %2$s</string>
+    <string name="buddy_calendar_month_title">%1$s %2$d</string>
+    <string-array name="buddy_month_names">
+        <item>Styczeń</item>
+        <item>Luty</item>
+        <item>Marzec</item>
+        <item>Kwiecień</item>
+        <item>Maj</item>
+        <item>Czerwiec</item>
+        <item>Lipiec</item>
+        <item>Sierpień</item>
+        <item>Wrzesień</item>
+        <item>Październik</item>
+        <item>Listopad</item>
+        <item>Grudzień</item>
+    </string-array>
+    <string-array name="buddy_weekdays_short">
+        <item>Pn</item>
+        <item>Wt</item>
+        <item>Śr</item>
+        <item>Cz</item>
+        <item>Pt</item>
+        <item>So</item>
+        <item>Nd</item>
+    </string-array>
+    <string name="buddy_calendar_outside_title">Nieopłacone poza tym widokiem (%1$d)</string>
+    <string name="buddy_calendar_outside_hint">Termin w innym okresie albo brak jednego terminu.</string>
+    <string name="buddy_calendar_legend">Kropka: termin płatności. Dzwonek: Twoje przypomnienie.</string>
+    <string name="buddy_calendar_day_title">Terminy: %1$s</string>
+    <string name="buddy_calendar_day_empty">Brak terminów płatności w tym dniu.</string>
+    <string name="buddy_calendar_select_day">Dotknij dnia, żeby zobaczyć jego faktury.</string>
+
+    <!-- Przewodnik po tokenie KSeF -->
+    <string name="buddy_token_guide_link">Jak zdobyć token KSeF?</string>
+    <string name="buddy_token_guide_title">Token KSeF</string>
+    <string name="buddy_token_guide_step">Krok %1$d z %2$d</string>
+    <string name="buddy_token_guide_back">Wstecz</string>
+    <string name="buddy_token_guide_next">Dalej</string>
+    <string name="buddy_token_guide_done">Gotowe</string>
+    <string name="buddy_token_guide_disclaimer">Instrukcja orientacyjna: nazwy sekcji i przycisków w portalu MF mogą się różnić. Oficjalne informacje: ksef.podatki.gov.pl.</string>
+    <string name="buddy_token_guide_1_title">Czym jest token</string>
+    <string name="buddy_token_guide_1_body">Token to klucz, którym aplikacja łączy się z KSeF w imieniu Twojej firmy (NIP) i pobiera faktury zakupowe. Tokenem nie zalogujesz się do Aplikacji Podatnika: służy programom takim jak ten.</string>
+    <string name="buddy_token_guide_2_title">Zaloguj się do KSeF</string>
+    <string name="buddy_token_guide_2_body">Otwórz Aplikację Podatnika KSeF 2.0 (adres znajdziesz na ksef.podatki.gov.pl) na komputerze. Zaloguj się, np. Profilem Zaufanym albo podpisem kwalifikowanym, w kontekście NIP swojej firmy.</string>
+    <string name="buddy_token_guide_3_title">Wygeneruj token</string>
+    <string name="buddy_token_guide_3_body">Wejdź do sekcji z tokenami (zwykle „Tokeny”) i wybierz „Generuj token”. Nadaj nazwę, po której rozpoznasz telefon, np. „KSeF Buddy – telefon”.</string>
+    <string name="buddy_token_guide_4_title">Tylko przeglądanie faktur</string>
+    <string name="buddy_token_guide_4_body">Zaznacz wyłącznie uprawnienie do przeglądania faktur. Nie zaznaczaj wystawiania faktur ani zarządzania uprawnieniami: ta aplikacja tylko czyta, a węższy token mniej ryzykuje po zgubieniu telefonu.</string>
+    <string name="buddy_token_guide_5_title">Skopiuj od razu</string>
+    <string name="buddy_token_guide_5_body">Token jest pokazywany tylko raz. Wklej go w polu „Token” na ekranie logowania razem z NIP. Nie wysyłaj go mailem ani komunikatorem i nie rób mu zrzutu ekranu.</string>
+    <string name="buddy_token_guide_6_title">Gdy zgubisz telefon</string>
+    <string name="buddy_token_guide_6_body">Unieważnij token tam, gdzie go wygenerowałeś, i utwórz nowy. Zasady ważności tokenów mogą się zmieniać, więc sprawdzaj komunikaty na ksef.podatki.gov.pl. Do nauki możesz najpierw użyć środowiska testowego (TEST) z danymi fikcyjnymi.</string>
 
     <string name="buddy_dialog_ok">Zapisz</string>
     <string name="buddy_dialog_cancel">Anuluj</string>

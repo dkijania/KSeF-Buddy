@@ -20,7 +20,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kgurgul.openksef.buddy.data.BuddyDebugActions
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
+import com.kgurgul.openksef.buddy.domain.BuddyCalendar
 import com.kgurgul.openksef.buddy.domain.BuddySection
+import com.kgurgul.openksef.buddy.domain.CalendarBuilder
+import com.kgurgul.openksef.buddy.domain.CalendarModel
+import com.kgurgul.openksef.buddy.domain.CalendarRange
 import com.kgurgul.openksef.buddy.domain.ImportBuddyInvoicesInteractor
 import com.kgurgul.openksef.buddy.domain.InvoiceAssessment
 import com.kgurgul.openksef.buddy.domain.ObserveBuddyInvoicesInteractor
@@ -37,6 +41,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 import openksef.shared.generated.resources.Res
 import openksef.shared.generated.resources.buddy_import_failed
 import openksef.shared.generated.resources.buddy_import_result
@@ -47,7 +52,24 @@ data class BuddySectionUi(val section: BuddySection, val items: List<InvoiceAsse
         get() = items.size
 }
 
+enum class BuddyViewMode {
+    LIST,
+    CALENDAR,
+}
+
 /**
+ * Kalendarz z wybranym dniem.
+ *
+ * @property selectedInvoices faktury z terminem w wybranym dniu
+ */
+data class BuddyCalendarUi(
+    val model: CalendarModel,
+    val selectedDate: LocalDate?,
+    val selectedInvoices: List<InvoiceAssessment>,
+)
+
+/**
+ * @property calendar model kalendarza; null w trybie listy
  * @property isSampleData źródło podaje dane przykładowe (baner „Dane przykładowe”)
  * @property hasDebugActions dostępne akcje demo (tylko build debug)
  */
@@ -58,6 +80,8 @@ data class BuddyListUiState(
     val isImporting: Boolean = false,
     val isSampleData: Boolean = false,
     val hasDebugActions: Boolean = false,
+    val viewMode: BuddyViewMode = BuddyViewMode.LIST,
+    val calendar: BuddyCalendarUi? = null,
 )
 
 sealed interface BuddyListEvent {
@@ -68,15 +92,29 @@ class BuddyListViewModel(
     observeBuddyInvoicesInteractor: ObserveBuddyInvoicesInteractor,
     private val importBuddyInvoicesInteractor: ImportBuddyInvoicesInteractor,
     source: BuddyInvoiceSource,
+    private val calendar: BuddyCalendar,
     private val debugActions: BuddyDebugActions?,
 ) : ViewModel() {
 
+    /** Wybór widoku; [anchor] null oznacza okres z dzisiejszym dniem. */
+    private data class ViewSelection(
+        val mode: BuddyViewMode = BuddyViewMode.LIST,
+        val range: CalendarRange = CalendarRange.MONTH,
+        val anchor: LocalDate? = null,
+        val selectedDate: LocalDate? = null,
+        val isSelectionSet: Boolean = false,
+    )
+
     private val isImporting = MutableStateFlow(false)
+    private val selection = MutableStateFlow(ViewSelection())
     private val staticState =
         BuddyListUiState(isSampleData = source.isSampleData, hasDebugActions = debugActions != null)
 
     val uiState: StateFlow<BuddyListUiState> =
-        combine(observeBuddyInvoicesInteractor.observe(), isImporting) { assessments, importing ->
+        combine(observeBuddyInvoicesInteractor.observe(), isImporting, selection) {
+                assessments,
+                importing,
+                selection ->
                 staticState.copy(
                     sections =
                         BuddySection.entries.map { section ->
@@ -84,6 +122,13 @@ class BuddyListViewModel(
                         },
                     isLoading = false,
                     isImporting = importing,
+                    viewMode = selection.mode,
+                    calendar =
+                        if (selection.mode == BuddyViewMode.CALENDAR) {
+                            calendarUi(assessments, selection)
+                        } else {
+                            null
+                        },
                 )
             }
             .stateIn(
@@ -97,6 +142,75 @@ class BuddyListViewModel(
 
     init {
         import(announce = false)
+    }
+
+    fun onViewModeChange(mode: BuddyViewMode) {
+        selection.update { it.copy(mode = mode) }
+    }
+
+    fun onCalendarRangeChange(range: CalendarRange) {
+        selection.update { it.copy(range = range) }
+    }
+
+    fun onPreviousPeriodClick() {
+        shiftPeriod(-1)
+    }
+
+    fun onNextPeriodClick() {
+        shiftPeriod(1)
+    }
+
+    fun onTodayClick() {
+        selection.update { it.copy(anchor = null, selectedDate = null, isSelectionSet = false) }
+    }
+
+    /** Wybiera dzień; ponowne dotknięcie tego samego dnia zdejmuje wybór. */
+    fun onDayClick(date: LocalDate) {
+        selection.update { current ->
+            val selected = currentSelectedDate(current)
+            current.copy(
+                selectedDate = if (selected == date) null else date,
+                isSelectionSet = true,
+            )
+        }
+    }
+
+    private fun shiftPeriod(steps: Int) {
+        selection.update { current ->
+            val anchor = current.anchor ?: calendar.today()
+            current.copy(
+                anchor = CalendarBuilder.shift(anchor, current.range, steps),
+                selectedDate = null,
+                isSelectionSet = true,
+            )
+        }
+    }
+
+    /** Bez wyboru użytkowniczki zaznaczony jest dzisiejszy dzień. */
+    private fun currentSelectedDate(selection: ViewSelection): LocalDate? =
+        if (selection.isSelectionSet) selection.selectedDate else calendar.today()
+
+    private fun calendarUi(
+        assessments: List<InvoiceAssessment>,
+        selection: ViewSelection,
+    ): BuddyCalendarUi {
+        val today = calendar.today()
+        val model =
+            CalendarBuilder.build(
+                assessments = assessments,
+                range = selection.range,
+                anchor = selection.anchor ?: today,
+                today = today,
+            )
+        val selected =
+            currentSelectedDate(selection)?.takeIf { it >= model.start && it <= model.end }
+        return BuddyCalendarUi(
+            model = model,
+            selectedDate = selected,
+            selectedInvoices =
+                selected?.let { date -> assessments.filter { it.documentDueDate == date } }
+                    ?: emptyList(),
+        )
     }
 
     /** Ponawia import tych samych dokumentów; znane faktury nie są dublowane. */

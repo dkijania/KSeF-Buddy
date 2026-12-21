@@ -27,6 +27,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.atTime
 
 class PaymentClassifierTest {
 
@@ -54,7 +55,6 @@ class PaymentClassifierTest {
 
         assertEquals(BuddySection.TO_PAY, result.section)
         assertEquals(DueLabel.Today, result.dueLabel)
-        assertEquals(TODAY, result.reminderDate)
     }
 
     @Test
@@ -71,7 +71,6 @@ class PaymentClassifierTest {
 
         assertEquals(BuddySection.TO_CHECK, result.section)
         assertEquals(ReviewReason.NO_DUE_DATE, result.reviewReason)
-        assertNull(result.reminderDate)
         assertNull(result.dueLabel)
     }
 
@@ -100,7 +99,6 @@ class PaymentClassifierTest {
 
         assertEquals(BuddySection.PAID, result.section)
         assertEquals(StatusSource.DOCUMENT_PAID, result.statusSource)
-        assertNull(result.reminderDate)
     }
 
     @Test
@@ -119,7 +117,6 @@ class PaymentClassifierTest {
         assertEquals(ReviewReason.CORRECTION, result.reviewReason)
         // Termin z dokumentu jest pokazywany, ale nie uruchamia przypomnień o zapłacie.
         assertEquals(TODAY.plusDays(2), result.documentDueDate)
-        assertNull(result.reminderDate)
     }
 
     @Test
@@ -149,7 +146,6 @@ class PaymentClassifierTest {
         assertEquals(BuddySection.PAID, overdue.section)
         assertEquals(StatusSource.MARKED_BY_USER, overdue.statusSource)
         assertEquals(BuddySection.PAID, correction.section)
-        assertNull(overdue.reminderDate)
     }
 
     @Test
@@ -164,25 +160,33 @@ class PaymentClassifierTest {
     }
 
     @Test
-    fun manualReminderDate_doesNotReplaceDocumentDueDate() {
+    fun customReminder_doesNotReplaceDocumentDueDate() {
+        val reminder = TODAY.plusDays(1).atTime(10, 30)
         val result =
             assess(
                 testInvoice(3, dueDates = listOf(TODAY.plusDays(3))),
-                LocalDecision(reminderDate = TODAY.plusDays(1)),
+                LocalDecision(customReminders = listOf(reminder)),
             )
 
         assertEquals(TODAY.plusDays(3), result.documentDueDate)
-        assertEquals(TODAY.plusDays(1), result.reminderDate)
+        assertEquals(reminder, result.nextCustomReminder)
         assertEquals(DueLabel.InDays(3), result.dueLabel)
         assertEquals(BuddySection.TO_PAY, result.section)
     }
 
     @Test
-    fun manualReminderDate_onDocumentToCheck_staysInToCheck() {
-        val result = assess(testInvoice(4), LocalDecision(reminderDate = TODAY.plusDays(2)))
+    fun nextCustomReminder_skipsPastDays() {
+        val result =
+            assess(
+                testInvoice(4),
+                LocalDecision(
+                    customReminders =
+                        listOf(TODAY.plusDays(-1).atTime(9, 0), TODAY.plusDays(2).atTime(8, 0))
+                ),
+            )
 
         assertEquals(BuddySection.TO_CHECK, result.section)
-        assertEquals(TODAY.plusDays(2), result.reminderDate)
+        assertEquals(TODAY.plusDays(2).atTime(8, 0), result.nextCustomReminder)
     }
 
     @Test

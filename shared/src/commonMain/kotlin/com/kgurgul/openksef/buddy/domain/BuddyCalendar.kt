@@ -19,7 +19,9 @@ package com.kgurgul.openksef.buddy.domain
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
 
 /**
@@ -34,6 +36,9 @@ class BuddyCalendar(
     fun now(): Instant = clock.now()
 
     fun today(): LocalDate = clock.todayIn(timeZone)
+
+    /** Bieżąca data i godzina w Warszawie. */
+    fun nowLocal(): LocalDateTime = clock.now().toLocalDateTime(timeZone)
 
     companion object {
         val WARSAW: TimeZone = TimeZone.of("Europe/Warsaw")

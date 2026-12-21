@@ -18,30 +18,41 @@ package com.kgurgul.openksef.buddy.ui.detail
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddAlarm
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -53,7 +64,9 @@ import com.kgurgul.openksef.buddy.domain.StatusSource
 import com.kgurgul.openksef.buddy.ui.dueLabelText
 import com.kgurgul.openksef.buddy.ui.formatAmount
 import com.kgurgul.openksef.buddy.ui.formatDate
+import com.kgurgul.openksef.buddy.ui.formatDateTime
 import com.kgurgul.openksef.buddy.ui.rememberNotificationPermissionRequester
+import com.kgurgul.openksef.buddy.ui.reminderText
 import com.kgurgul.openksef.buddy.ui.resolve
 import com.kgurgul.openksef.buddy.ui.sectionTitle
 import com.kgurgul.openksef.buddy.ui.statusText
@@ -63,16 +76,22 @@ import com.kgurgul.openksef.ui.components.PrimaryTopAppBar
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.toLocalDateTime
 import openksef.shared.generated.resources.Res
+import openksef.shared.generated.resources.buddy_action_add_reminder
 import openksef.shared.generated.resources.buddy_action_check_reminder
 import openksef.shared.generated.resources.buddy_action_clear_paid_mark
-import openksef.shared.generated.resources.buddy_action_clear_reminder
 import openksef.shared.generated.resources.buddy_action_mark_paid
-import openksef.shared.generated.resources.buddy_action_set_reminder
+import openksef.shared.generated.resources.buddy_action_remove_reminder
+import openksef.shared.generated.resources.buddy_detail_auto_reminders
+import openksef.shared.generated.resources.buddy_detail_auto_reminders_global_off
+import openksef.shared.generated.resources.buddy_detail_auto_reminders_hint
 import openksef.shared.generated.resources.buddy_detail_corrected
+import openksef.shared.generated.resources.buddy_detail_custom_reminder_past
+import openksef.shared.generated.resources.buddy_detail_custom_reminders
 import openksef.shared.generated.resources.buddy_detail_due_description
 import openksef.shared.generated.resources.buddy_detail_due_from_document
 import openksef.shared.generated.resources.buddy_detail_due_none
@@ -80,20 +99,24 @@ import openksef.shared.generated.resources.buddy_detail_invoice_number
 import openksef.shared.generated.resources.buddy_detail_issue_date
 import openksef.shared.generated.resources.buddy_detail_ksef_number
 import openksef.shared.generated.resources.buddy_detail_marked_paid_at
+import openksef.shared.generated.resources.buddy_detail_next_reminder
 import openksef.shared.generated.resources.buddy_detail_nip
+import openksef.shared.generated.resources.buddy_detail_no_next_reminder
 import openksef.shared.generated.resources.buddy_detail_not_found
+import openksef.shared.generated.resources.buddy_detail_paid_no_reminders
 import openksef.shared.generated.resources.buddy_detail_payment_date
-import openksef.shared.generated.resources.buddy_detail_reminder_auto
-import openksef.shared.generated.resources.buddy_detail_reminder_manual
-import openksef.shared.generated.resources.buddy_detail_reminder_none
 import openksef.shared.generated.resources.buddy_detail_section_due
+import openksef.shared.generated.resources.buddy_detail_section_reminders
 import openksef.shared.generated.resources.buddy_detail_section_status
 import openksef.shared.generated.resources.buddy_detail_status_source_document
 import openksef.shared.generated.resources.buddy_detail_status_source_user
 import openksef.shared.generated.resources.buddy_detail_title
 import openksef.shared.generated.resources.buddy_dialog_cancel
+import openksef.shared.generated.resources.buddy_dialog_next
 import openksef.shared.generated.resources.buddy_dialog_ok
 import openksef.shared.generated.resources.buddy_mark_paid_hint
+import openksef.shared.generated.resources.buddy_time_picker_title
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -116,34 +139,45 @@ fun BuddyDetailScreen(viewModel: BuddyDetailViewModel, onNavigateBack: () -> Uni
     BuddyDetailScreen(
         uiState = uiState,
         snackbarHostState = snackbarHostState,
-        onNavigateBack = onNavigateBack,
-        onMarkPaidClick = viewModel::onMarkPaidClick,
-        onClearPaidMarkClick = viewModel::onClearPaidMarkClick,
-        onReminderDateSelected = viewModel::onReminderDateSelected,
-        onClearReminderDateClick = viewModel::onClearReminderDateClick,
-        onCheckReminderClick = requestPermissionThenCheck,
+        actions =
+            BuddyDetailActions(
+                onNavigateBack = onNavigateBack,
+                onMarkPaidClick = viewModel::onMarkPaidClick,
+                onClearPaidMarkClick = viewModel::onClearPaidMarkClick,
+                onAddCustomReminder = viewModel::onAddCustomReminder,
+                onRemoveCustomReminderClick = viewModel::onRemoveCustomReminderClick,
+                onAutoRemindersChange = viewModel::onAutoRemindersChange,
+                onCheckReminderClick = requestPermissionThenCheck,
+            ),
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Akcje ekranu szczegółów zebrane w jedną klasę. */
+data class BuddyDetailActions(
+    val onNavigateBack: () -> Unit = {},
+    val onMarkPaidClick: () -> Unit = {},
+    val onClearPaidMarkClick: () -> Unit = {},
+    val onAddCustomReminder: (LocalDate, LocalTime) -> Unit = { _, _ -> },
+    val onRemoveCustomReminderClick: (LocalDateTime) -> Unit = {},
+    val onAutoRemindersChange: (Boolean) -> Unit = {},
+    val onCheckReminderClick: () -> Unit = {},
+)
+
 @Composable
 fun BuddyDetailScreen(
     uiState: BuddyDetailUiState,
     snackbarHostState: SnackbarHostState,
-    onNavigateBack: () -> Unit,
-    onMarkPaidClick: () -> Unit,
-    onClearPaidMarkClick: () -> Unit,
-    onReminderDateSelected: (LocalDate) -> Unit,
-    onClearReminderDateClick: () -> Unit,
-    onCheckReminderClick: () -> Unit,
+    actions: BuddyDetailActions,
 ) {
+    // Dodawanie przypomnienia w dwóch krokach: najpierw dzień, potem godzina.
     var showDatePicker by remember { mutableStateOf(false) }
+    var pendingDate by remember { mutableStateOf<LocalDate?>(null) }
 
     Scaffold(
         topBar = {
             PrimaryTopAppBar(
                 title = stringResource(Res.string.buddy_detail_title),
-                navigationIcon = { BackNavigationIconButton(onClick = onNavigateBack) },
+                navigationIcon = { BackNavigationIconButton(onClick = actions.onNavigateBack) },
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -163,15 +197,21 @@ fun BuddyDetailScreen(
                     DocumentCard(assessment)
                     DueCard(assessment)
                     StatusCard(assessment, uiState.markedPaidAt)
-                    Actions(
+                    PaidActions(assessment, actions)
+                    RemindersCard(
+                        uiState = uiState,
                         assessment = assessment,
-                        hasDebugActions = uiState.hasDebugActions,
-                        onMarkPaidClick = onMarkPaidClick,
-                        onClearPaidMarkClick = onClearPaidMarkClick,
-                        onSetReminderClick = { showDatePicker = true },
-                        onClearReminderDateClick = onClearReminderDateClick,
-                        onCheckReminderClick = onCheckReminderClick,
+                        actions = actions,
+                        onAddClick = { showDatePicker = true },
                     )
+                    if (uiState.hasDebugActions) {
+                        OutlinedButton(
+                            onClick = actions.onCheckReminderClick,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(Res.string.buddy_action_check_reminder))
+                        }
+                    }
                 }
             }
         }
@@ -179,40 +219,88 @@ fun BuddyDetailScreen(
 
     val assessment = uiState.assessment
     if (showDatePicker && assessment != null) {
-        val initial = assessment.reminderDate ?: assessment.documentDueDate
-        val state =
-            rememberDatePickerState(
-                initialSelectedDateMillis =
-                    initial?.atStartOfDayIn(TimeZone.UTC)?.toEpochMilliseconds()
-            )
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        state.selectedDateMillis?.let { millis ->
-                            // DatePicker podaje północ UTC wybranego dnia.
-                            onReminderDateSelected(
-                                Instant.fromEpochMilliseconds(millis)
-                                    .toLocalDateTime(TimeZone.UTC)
-                                    .date
-                            )
-                        }
-                        showDatePicker = false
-                    }
-                ) {
-                    Text(stringResource(Res.string.buddy_dialog_ok))
-                }
+        ReminderDatePicker(
+            initial = uiState.nextReminder?.at?.date ?: assessment.documentDueDate,
+            onDismiss = { showDatePicker = false },
+            onDateSelected = { date ->
+                showDatePicker = false
+                pendingDate = date
             },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text(stringResource(Res.string.buddy_dialog_cancel))
-                }
-            },
-        ) {
-            DatePicker(state = state)
-        }
+        )
     }
+    pendingDate?.let { date ->
+        ReminderTimePicker(
+            initial = uiState.defaultReminderTime,
+            onDismiss = { pendingDate = null },
+            onTimeSelected = { time ->
+                pendingDate = null
+                actions.onAddCustomReminder(date, time)
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReminderDatePicker(
+    initial: LocalDate?,
+    onDismiss: () -> Unit,
+    onDateSelected: (LocalDate) -> Unit,
+) {
+    val state =
+        rememberDatePickerState(
+            initialSelectedDateMillis = initial?.atStartOfDayIn(TimeZone.UTC)?.toEpochMilliseconds()
+        )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    // DatePicker podaje północ UTC wybranego dnia.
+                    state.selectedDateMillis?.let { millis ->
+                        onDateSelected(
+                            Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZone.UTC).date
+                        )
+                    } ?: onDismiss()
+                }
+            ) {
+                Text(stringResource(Res.string.buddy_dialog_next))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.buddy_dialog_cancel)) }
+        },
+    ) {
+        DatePicker(state = state)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ReminderTimePicker(
+    initial: LocalTime,
+    onDismiss: () -> Unit,
+    onTimeSelected: (LocalTime) -> Unit,
+) {
+    val state =
+        rememberTimePickerState(
+            initialHour = initial.hour,
+            initialMinute = initial.minute,
+            is24Hour = true,
+        )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.buddy_time_picker_title)) },
+        text = { TimePicker(state = state) },
+        confirmButton = {
+            TextButton(onClick = { onTimeSelected(LocalTime(state.hour, state.minute)) }) {
+                Text(stringResource(Res.string.buddy_dialog_ok))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.buddy_dialog_cancel)) }
+        },
+    )
 }
 
 @Composable
@@ -262,19 +350,6 @@ private fun DueCard(assessment: InvoiceAssessment) {
         payment.paymentDate?.let {
             Text(stringResource(Res.string.buddy_detail_payment_date, formatDate(it)))
         }
-        HorizontalDivider()
-        val manual = assessment.decision.reminderDate
-        Text(
-            text =
-                when {
-                    manual != null ->
-                        stringResource(Res.string.buddy_detail_reminder_manual, formatDate(manual))
-                    assessment.reminderDate != null ->
-                        stringResource(Res.string.buddy_detail_reminder_auto)
-                    else -> stringResource(Res.string.buddy_detail_reminder_none)
-                },
-            style = MaterialTheme.typography.bodySmall,
-        )
     }
 }
 
@@ -288,8 +363,7 @@ private fun StatusCard(assessment: InvoiceAssessment, markedPaidAt: LocalDateTim
         Text(sectionTitle(assessment.section), fontWeight = FontWeight.SemiBold)
         Text(statusText(assessment))
         markedPaidAt?.let {
-            val time = "${formatDate(it.date)} ${it.hour.pad()}:${it.minute.pad()}"
-            Text(stringResource(Res.string.buddy_detail_marked_paid_at, time))
+            Text(stringResource(Res.string.buddy_detail_marked_paid_at, formatDateTime(it)))
         }
         Text(
             text =
@@ -307,22 +381,17 @@ private fun StatusCard(assessment: InvoiceAssessment, markedPaidAt: LocalDateTim
 }
 
 @Composable
-private fun Actions(
-    assessment: InvoiceAssessment,
-    hasDebugActions: Boolean,
-    onMarkPaidClick: () -> Unit,
-    onClearPaidMarkClick: () -> Unit,
-    onSetReminderClick: () -> Unit,
-    onClearReminderDateClick: () -> Unit,
-    onCheckReminderClick: () -> Unit,
-) {
+private fun PaidActions(assessment: InvoiceAssessment, actions: BuddyDetailActions) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (assessment.decision.isMarkedPaid) {
-            OutlinedButton(onClick = onClearPaidMarkClick, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = actions.onClearPaidMarkClick,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text(stringResource(Res.string.buddy_action_clear_paid_mark))
             }
         } else if (assessment.section != BuddySection.PAID) {
-            Button(onClick = onMarkPaidClick, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = actions.onMarkPaidClick, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(Res.string.buddy_action_mark_paid))
             }
         }
@@ -331,20 +400,98 @@ private fun Actions(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (assessment.section != BuddySection.PAID) {
-            OutlinedButton(onClick = onSetReminderClick, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(Res.string.buddy_action_set_reminder))
+    }
+}
+
+@Composable
+private fun RemindersCard(
+    uiState: BuddyDetailUiState,
+    assessment: InvoiceAssessment,
+    actions: BuddyDetailActions,
+    onAddClick: () -> Unit,
+) {
+    InfoCard {
+        Text(
+            stringResource(Res.string.buddy_detail_section_reminders),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        if (assessment.section == BuddySection.PAID) {
+            Text(stringResource(Res.string.buddy_detail_paid_no_reminders))
+            return@InfoCard
+        }
+        val next = uiState.nextReminder
+        Text(
+            text =
+                if (next != null) {
+                    stringResource(Res.string.buddy_detail_next_reminder, reminderText(next))
+                } else {
+                    stringResource(Res.string.buddy_detail_no_next_reminder)
+                },
+            fontWeight = FontWeight.SemiBold,
+        )
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(Res.string.buddy_detail_auto_reminders))
+                Text(
+                    text =
+                        stringResource(
+                            if (uiState.globalRemindersEnabled) {
+                                Res.string.buddy_detail_auto_reminders_hint
+                            } else {
+                                Res.string.buddy_detail_auto_reminders_global_off
+                            }
+                        ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = uiState.autoRemindersEnabled && uiState.globalRemindersEnabled,
+                onCheckedChange = actions.onAutoRemindersChange,
+                enabled = uiState.globalRemindersEnabled,
+            )
+        }
+        if (uiState.customReminders.isNotEmpty()) {
+            Text(
+                stringResource(Res.string.buddy_detail_custom_reminders),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            uiState.customReminders.forEach { reminder ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val text = formatDateTime(reminder.at)
+                    Text(
+                        text =
+                            if (reminder.isPast) {
+                                stringResource(Res.string.buddy_detail_custom_reminder_past, text)
+                            } else {
+                                text
+                            },
+                        color =
+                            if (reminder.isPast) MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { actions.onRemoveCustomReminderClick(reminder.at) }) {
+                        Icon(
+                            Icons.Filled.Delete,
+                            contentDescription =
+                                stringResource(Res.string.buddy_action_remove_reminder),
+                        )
+                    }
+                }
             }
         }
-        if (assessment.decision.reminderDate != null) {
-            TextButton(onClick = onClearReminderDateClick, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(Res.string.buddy_action_clear_reminder))
-            }
-        }
-        if (hasDebugActions) {
-            OutlinedButton(onClick = onCheckReminderClick, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(Res.string.buddy_action_check_reminder))
-            }
+        OutlinedButton(
+            onClick = onAddClick,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        ) {
+            Icon(Icons.Filled.AddAlarm, contentDescription = null)
+            Text(
+                stringResource(Res.string.buddy_action_add_reminder),
+                modifier = Modifier.padding(start = 8.dp),
+            )
         }
     }
 }
@@ -362,7 +509,7 @@ private fun InfoCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun LabeledValue(label: org.jetbrains.compose.resources.StringResource, value: String) {
+private fun LabeledValue(label: StringResource, value: String) {
     Column {
         Text(
             stringResource(label),
@@ -372,5 +519,3 @@ private fun LabeledValue(label: org.jetbrains.compose.resources.StringResource, 
         Text(value, style = MaterialTheme.typography.bodyMedium)
     }
 }
-
-private fun Int.pad(): String = toString().padStart(2, '0')

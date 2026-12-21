@@ -20,10 +20,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kgurgul.openksef.buddy.data.BuddyDebugActions
 import com.kgurgul.openksef.buddy.domain.BuddyCalendar
+import com.kgurgul.openksef.buddy.domain.BuddyReminder
 import com.kgurgul.openksef.buddy.domain.CheckInvoiceReminderInteractor
 import com.kgurgul.openksef.buddy.domain.InvoiceAssessment
 import com.kgurgul.openksef.buddy.domain.ObserveBuddyInvoicesInteractor
 import com.kgurgul.openksef.buddy.domain.ReminderCheckResult
+import com.kgurgul.openksef.buddy.domain.ReminderPlanner
+import com.kgurgul.openksef.buddy.domain.ReminderSettings
+import com.kgurgul.openksef.buddy.domain.ReminderSettingsStore
 import com.kgurgul.openksef.buddy.domain.UpdateInvoiceDecisionInteractor
 import com.kgurgul.openksef.buddy.domain.UpdateInvoiceDecisionInteractor.Params
 import com.kgurgul.openksef.common.UiText
@@ -32,31 +36,49 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.atTime
 import kotlinx.datetime.toLocalDateTime
 import openksef.shared.generated.resources.Res
+import openksef.shared.generated.resources.buddy_auto_reminders_off
+import openksef.shared.generated.resources.buddy_auto_reminders_on
 import openksef.shared.generated.resources.buddy_marked_paid
 import openksef.shared.generated.resources.buddy_paid_mark_cleared
+import openksef.shared.generated.resources.buddy_reminder_added
 import openksef.shared.generated.resources.buddy_reminder_blocked
-import openksef.shared.generated.resources.buddy_reminder_cleared
+import openksef.shared.generated.resources.buddy_reminder_in_past
 import openksef.shared.generated.resources.buddy_reminder_not_due
-import openksef.shared.generated.resources.buddy_reminder_set
+import openksef.shared.generated.resources.buddy_reminder_removed
 import openksef.shared.generated.resources.buddy_reminder_shown
+import org.jetbrains.compose.resources.StringResource
+
+/** Własne przypomnienie faktury; [isPast] dla już minionych. */
+data class CustomReminderUi(val at: LocalDateTime, val isPast: Boolean)
 
 /**
  * @property assessment ocena faktury; null, gdy dane jeszcze się ładują albo faktury nie ma
  * @property markedPaidAt czas oznaczenia zapłaty w strefie Europe/Warsaw
+ * @property nextReminder najbliższe przypomnienie (automatyczne albo własne)
+ * @property autoRemindersEnabled automatyczne przypomnienia włączone dla tej faktury
+ * @property globalRemindersEnabled automatyczne przypomnienia włączone w ustawieniach
+ * @property defaultReminderTime godzina z ustawień, podpowiadana przy dodawaniu przypomnienia
  */
 data class BuddyDetailUiState(
     val isLoading: Boolean = true,
     val assessment: InvoiceAssessment? = null,
     val markedPaidAt: LocalDateTime? = null,
     val hasDebugActions: Boolean = false,
+    val nextReminder: BuddyReminder? = null,
+    val autoRemindersEnabled: Boolean = true,
+    val globalRemindersEnabled: Boolean = true,
+    val customReminders: List<CustomReminderUi> = emptyList(),
+    val defaultReminderTime: LocalTime = ReminderSettings.DEFAULT_TIME,
 ) {
     val isNotFound: Boolean
         get() = !isLoading && assessment == null
@@ -71,6 +93,8 @@ class BuddyDetailViewModel(
     observeBuddyInvoicesInteractor: ObserveBuddyInvoicesInteractor,
     private val updateInvoiceDecisionInteractor: UpdateInvoiceDecisionInteractor,
     private val checkInvoiceReminderInteractor: CheckInvoiceReminderInteractor,
+    settingsStore: ReminderSettingsStore,
+    private val planner: ReminderPlanner,
     private val calendar: BuddyCalendar,
     debugActions: BuddyDebugActions?,
 ) : ViewModel() {
@@ -78,16 +102,25 @@ class BuddyDetailViewModel(
     private val hasDebugActions = debugActions != null
 
     val uiState: StateFlow<BuddyDetailUiState> =
-        observeBuddyInvoicesInteractor
-            .observe()
-            .map { assessments ->
+        combine(observeBuddyInvoicesInteractor.observe(), settingsStore.settings) {
+                assessments,
+                settings ->
                 val assessment = assessments.firstOrNull { it.localId == localId }
+                val now = calendar.nowLocal()
                 BuddyDetailUiState(
                     isLoading = false,
                     assessment = assessment,
                     markedPaidAt =
                         assessment?.decision?.markedPaidAt?.toLocalDateTime(calendar.timeZone),
                     hasDebugActions = hasDebugActions,
+                    nextReminder = assessment?.let { planner.nextFor(it, settings, now) },
+                    autoRemindersEnabled = assessment?.decision?.autoRemindersOff != true,
+                    globalRemindersEnabled = settings.enabled,
+                    customReminders =
+                        assessment?.decision?.customReminders.orEmpty().map {
+                            CustomReminderUi(at = it, isPast = it < now)
+                        },
+                    defaultReminderTime = settings.time,
                 )
             }
             .stateIn(
@@ -108,13 +141,31 @@ class BuddyDetailViewModel(
         update(Params.ClearPaidMark(localId), Res.string.buddy_paid_mark_cleared)
     }
 
-    /** Ustawia ręczny termin przypomnienia; termin z dokumentu zostaje bez zmian. */
-    fun onReminderDateSelected(date: LocalDate) {
-        update(Params.SetReminderDate(localId, date), Res.string.buddy_reminder_set)
+    /** Dodaje własne przypomnienie; termin z dokumentu zostaje bez zmian. */
+    fun onAddCustomReminder(date: LocalDate, time: LocalTime) {
+        val at = date.atTime(time)
+        if (at <= calendar.nowLocal()) {
+            viewModelScope.launch {
+                eventChannel.send(
+                    BuddyDetailEvent.ShowMessage(UiText.Resource(Res.string.buddy_reminder_in_past))
+                )
+            }
+            return
+        }
+        update(Params.AddCustomReminder(localId, at), Res.string.buddy_reminder_added)
     }
 
-    fun onClearReminderDateClick() {
-        update(Params.SetReminderDate(localId, null), Res.string.buddy_reminder_cleared)
+    fun onRemoveCustomReminderClick(at: LocalDateTime) {
+        update(Params.RemoveCustomReminder(localId, at), Res.string.buddy_reminder_removed)
+    }
+
+    /** Włącza albo wyłącza automatyczne przypomnienia tylko dla tej faktury. */
+    fun onAutoRemindersChange(enabled: Boolean) {
+        update(
+            Params.SetAutoReminders(localId, enabled),
+            if (enabled) Res.string.buddy_auto_reminders_on
+            else Res.string.buddy_auto_reminders_off,
+        )
     }
 
     /** Debug: stosuje reguły przypomnień do tej faktury i pokazuje prawdziwe powiadomienie. */
@@ -134,7 +185,7 @@ class BuddyDetailViewModel(
 
     private fun update(
         params: Params,
-        message: org.jetbrains.compose.resources.StringResource,
+        message: StringResource,
     ) {
         viewModelScope.launch {
             updateInvoiceDecisionInteractor(params)

@@ -28,7 +28,7 @@ import kotlinx.datetime.daysUntil
  *
  * Brak potwierdzenia zapłaty nie oznacza długu: faktura z jednym terminem trafia do „Do zapłaty”
  * albo „Po terminie” z opisem „Brak potwierdzenia zapłaty”, a wszystko niejednoznaczne do „Do
- * sprawdzenia”. Ręczny termin przypomnienia nigdy nie zastępuje terminu z dokumentu.
+ * sprawdzenia”. Własne przypomnienia nigdy nie zastępują terminu z dokumentu.
  */
 class PaymentClassifier {
 
@@ -51,11 +51,8 @@ class PaymentClassifier {
                 statusSource = source,
                 reviewReason = reason,
                 documentDueDate = documentDueDate,
-                reminderDate =
-                    decision.reminderDate
-                        ?: documentDueDate.takeIf {
-                            section == BuddySection.TO_PAY || section == BuddySection.OVERDUE
-                        },
+                nextCustomReminder =
+                    decision.customReminders.filter { it.date >= today }.minOrNull(),
                 daysUntilDue = daysUntilDue,
             )
 
@@ -119,7 +116,7 @@ class PaymentClassifier {
                     when (it.section) {
                         BuddySection.OVERDUE,
                         BuddySection.TO_PAY -> it.documentDueDate
-                        BuddySection.TO_CHECK -> it.reminderDate
+                        BuddySection.TO_CHECK -> it.nextCustomReminder?.date
                         BuddySection.PAID -> null
                     }
                 }

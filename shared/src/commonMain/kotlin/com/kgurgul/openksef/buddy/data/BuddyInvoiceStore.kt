@@ -26,7 +26,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 
 /**
  * @property added faktury, których numeru KSeF wcześniej nie było
@@ -36,7 +36,7 @@ data class ImportResult(val added: List<StoredInvoice>, val alreadyKnown: Int)
 
 /**
  * Lokalny magazyn faktur i decyzji. Faktury i decyzje są zapisane osobno: import aktualizuje tylko
- * dane dokumentu i nigdy nie zmienia oznaczenia zapłaty ani ręcznego terminu.
+ * dane dokumentu i nigdy nie zmienia oznaczenia zapłaty ani przypomnień.
  */
 interface BuddyInvoiceStore {
     val invoices: Flow<List<StoredInvoice>>
@@ -49,8 +49,13 @@ interface BuddyInvoiceStore {
 
     suspend fun clearPaidMark(localId: String)
 
-    /** Ustawia albo, dla null, usuwa ręczny termin przypomnienia. */
-    suspend fun setReminderDate(localId: String, date: LocalDate?)
+    /** Dodaje własne przypomnienie; to samo [at] drugi raz nic nie zmienia. */
+    suspend fun addCustomReminder(localId: String, at: LocalDateTime)
+
+    suspend fun removeCustomReminder(localId: String, at: LocalDateTime)
+
+    /** Włącza albo wyłącza automatyczne przypomnienia tylko dla tej faktury. */
+    suspend fun setAutoRemindersOff(localId: String, off: Boolean)
 }
 
 /**
@@ -100,8 +105,18 @@ class InMemoryBuddyInvoiceStore(private val newId: () -> String = { Uuid.random(
         updateDecision(localId) { it.copy(markedPaidAt = null) }
     }
 
-    override suspend fun setReminderDate(localId: String, date: LocalDate?) {
-        updateDecision(localId) { it.copy(reminderDate = date) }
+    override suspend fun addCustomReminder(localId: String, at: LocalDateTime) {
+        updateDecision(localId) {
+            it.copy(customReminders = (it.customReminders + at).distinct().sorted())
+        }
+    }
+
+    override suspend fun removeCustomReminder(localId: String, at: LocalDateTime) {
+        updateDecision(localId) { it.copy(customReminders = it.customReminders - at) }
+    }
+
+    override suspend fun setAutoRemindersOff(localId: String, off: Boolean) {
+        updateDecision(localId) { it.copy(autoRemindersOff = off) }
     }
 
     private fun updateDecision(localId: String, change: (LocalDecision) -> LocalDecision) {

@@ -24,14 +24,17 @@ import com.kgurgul.openksef.buddy.domain.BuddyCalendar
 import com.kgurgul.openksef.buddy.domain.BuddyNotifier
 import com.kgurgul.openksef.buddy.domain.CheckInvoiceReminderInteractor
 import com.kgurgul.openksef.buddy.domain.ImportBuddyInvoicesInteractor
+import com.kgurgul.openksef.buddy.domain.InMemoryReminderSettingsStore
 import com.kgurgul.openksef.buddy.domain.ObserveBuddyInvoicesInteractor
 import com.kgurgul.openksef.buddy.domain.PaymentClassifier
-import com.kgurgul.openksef.buddy.domain.ReminderPolicy
+import com.kgurgul.openksef.buddy.domain.ReminderPlanner
+import com.kgurgul.openksef.buddy.domain.ReminderSettingsStore
 import com.kgurgul.openksef.buddy.domain.UpdateInvoiceDecisionInteractor
 import com.kgurgul.openksef.buddy.domain.defaultBuddyNotifier
 import com.kgurgul.openksef.buddy.ui.BuddyDeepLinks
 import com.kgurgul.openksef.buddy.ui.detail.BuddyDetailViewModel
 import com.kgurgul.openksef.buddy.ui.list.BuddyListViewModel
+import com.kgurgul.openksef.buddy.ui.settings.BuddyReminderSettingsViewModel
 import com.kgurgul.openksef.common.DefaultDispatchersProvider
 import com.kgurgul.openksef.common.IDispatchersProvider
 import com.kgurgul.openksef.data.SessionEventBus
@@ -165,7 +168,8 @@ val appModule = module {
     // moduł wariantu builda; bez źródła ścieżka Buddy jest niedostępna.
     single { BuddyCalendar() }
     single { PaymentClassifier() }
-    single { ReminderPolicy() }
+    single { ReminderPlanner() }
+    single<ReminderSettingsStore> { InMemoryReminderSettingsStore() }
     single<BuddyInvoiceStore> { InMemoryBuddyInvoiceStore() }
     single<BuddyNotifier> { defaultBuddyNotifier() }
     single { BuddyDeepLinks() }
@@ -173,8 +177,9 @@ val appModule = module {
     factoryOf(::ImportBuddyInvoicesInteractor)
     factoryOf(::UpdateInvoiceDecisionInteractor)
     factoryOf(::CheckInvoiceReminderInteractor)
-    viewModel { BuddyListViewModel(get(), get(), get(), getOrNull()) }
+    viewModel { BuddyListViewModel(get(), get(), get(), get(), getOrNull()) }
     viewModel { params ->
-        BuddyDetailViewModel(params.get(), get(), get(), get(), get(), getOrNull())
+        BuddyDetailViewModel(params.get(), get(), get(), get(), get(), get(), get(), getOrNull())
     }
+    viewModelOf(::BuddyReminderSettingsViewModel)
 }

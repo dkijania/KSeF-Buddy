@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Zmodyfikowano na potrzeby KSeF Buddy (2026). Zob. NOTICE. -->
 <resources>
-    <string name="app_name">Open KSeF</string>
-    <string name="app_subtitle">Krajowy System e-Faktur</string>
+    <string name="app_name">KSeF Buddy</string>
+    <string name="app_subtitle">Terminy płatności faktur z KSeF</string>
 
     <!-- Common actions -->
     <string name="action_ok">OK</string>
@@ -30,7 +31,7 @@
     <string name="biometric_lock_description">Potwierdź tożsamość, aby zalogować się zapamiętanymi danymi</string>
     <string name="biometric_unlock">Odblokuj</string>
     <string name="biometric_use_credentials">Zaloguj się tokenem</string>
-    <string name="biometric_prompt_title">Odblokuj Open KSeF</string>
+    <string name="biometric_prompt_title">Odblokuj KSeF Buddy</string>
     <string name="biometric_prompt_subtitle">Potwierdź tożsamość, aby się zalogować</string>
 
     <!-- Invoice list -->

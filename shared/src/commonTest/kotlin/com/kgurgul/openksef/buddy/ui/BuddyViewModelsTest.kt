@@ -23,11 +23,15 @@ import com.kgurgul.openksef.buddy.calendarAt
 import com.kgurgul.openksef.buddy.data.BuddyDebugActions
 import com.kgurgul.openksef.buddy.data.InMemoryBuddyInvoiceStore
 import com.kgurgul.openksef.buddy.domain.BuddySection
+import com.kgurgul.openksef.buddy.domain.CalendarRange
 import com.kgurgul.openksef.buddy.domain.CheckInvoiceReminderInteractor
 import com.kgurgul.openksef.buddy.domain.ImportBuddyInvoicesInteractor
+import com.kgurgul.openksef.buddy.domain.InMemoryReminderSettingsStore
 import com.kgurgul.openksef.buddy.domain.ObserveBuddyInvoicesInteractor
+import com.kgurgul.openksef.buddy.domain.OverdueRepeat
 import com.kgurgul.openksef.buddy.domain.PaymentClassifier
-import com.kgurgul.openksef.buddy.domain.ReminderPolicy
+import com.kgurgul.openksef.buddy.domain.ReminderPlanner
+import com.kgurgul.openksef.buddy.domain.ReminderSettings
 import com.kgurgul.openksef.buddy.domain.ReminderType
 import com.kgurgul.openksef.buddy.domain.UpdateInvoiceDecisionInteractor
 import com.kgurgul.openksef.buddy.plusDays
@@ -36,6 +40,8 @@ import com.kgurgul.openksef.buddy.ui.detail.BuddyDetailEvent
 import com.kgurgul.openksef.buddy.ui.detail.BuddyDetailViewModel
 import com.kgurgul.openksef.buddy.ui.list.BuddyListEvent
 import com.kgurgul.openksef.buddy.ui.list.BuddyListViewModel
+import com.kgurgul.openksef.buddy.ui.list.BuddyViewMode
+import com.kgurgul.openksef.buddy.ui.settings.BuddyReminderSettingsViewModel
 import com.kgurgul.openksef.common.TestDispatchersProvider
 import com.kgurgul.openksef.common.UiText
 import kotlin.test.AfterTest
@@ -54,11 +60,16 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.atTime
 import openksef.shared.generated.resources.Res
 import openksef.shared.generated.resources.buddy_import_failed
 import openksef.shared.generated.resources.buddy_import_result
 import openksef.shared.generated.resources.buddy_marked_paid
+import openksef.shared.generated.resources.buddy_reminder_added
 import openksef.shared.generated.resources.buddy_reminder_blocked
+import openksef.shared.generated.resources.buddy_reminder_in_past
 import openksef.shared.generated.resources.buddy_reminder_not_due
 import openksef.shared.generated.resources.buddy_reminder_shown
 
@@ -73,6 +84,8 @@ class BuddyViewModelsTest {
     private val calendar = calendarAt()
     private val classifier = PaymentClassifier()
     private val source = FakeBuddySource(sixCaseInvoices())
+    private val settingsStore = InMemoryReminderSettingsStore()
+    private val planner = ReminderPlanner()
 
     @BeforeTest
     fun setup() {
@@ -92,6 +105,7 @@ class BuddyViewModelsTest {
             importBuddyInvoicesInteractor =
                 ImportBuddyInvoicesInteractor(dispatchers, source, store),
             source = source,
+            calendar = calendar,
             debugActions = debugActions,
         )
 
@@ -106,10 +120,13 @@ class BuddyViewModelsTest {
                     dispatchers,
                     store,
                     classifier,
-                    ReminderPolicy(),
+                    planner,
+                    settingsStore,
                     notifier,
                     calendar,
                 ),
+            settingsStore = settingsStore,
+            planner = planner,
             calendar = calendar,
             debugActions = debugActions,
         )
@@ -241,23 +258,182 @@ class BuddyViewModelsTest {
     }
 
     @Test
-    fun detail_reminderDate_keepsDocumentDueDate() = runTest {
+    fun detail_customReminder_addRemoveAndNextReminder() = runTest {
+        val list = listViewModel()
+        backgroundScope.launch { list.uiState.collect {} }
+        val viewModel = detailViewModel(localIdOf("KSEF-3"))
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        // Termin 24.12; reguła „3 dni przed” była dziś o 9:00, jest 10:00, więc następna to 23.12.
+        assertEquals(TODAY.plusDays(2).atTime(9, 0), viewModel.uiState.value.nextReminder?.at)
+
+        viewModel.onAddCustomReminder(TODAY.plusDays(1), LocalTime(12, 0))
+        assertEquals(
+            BuddyDetailEvent.ShowMessage(UiText.Resource(Res.string.buddy_reminder_added)),
+            viewModel.events.first(),
+        )
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(TODAY.plusDays(3), state.assessment?.documentDueDate)
+        assertEquals(TODAY.plusDays(1).atTime(12, 0), state.nextReminder?.at)
+        assertTrue(state.nextReminder?.isCustom == true)
+        assertEquals(listOf(TODAY.plusDays(1).atTime(12, 0)), state.customReminders.map { it.at })
+        assertFalse(state.customReminders.single().isPast)
+
+        viewModel.onRemoveCustomReminderClick(TODAY.plusDays(1).atTime(12, 0))
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.customReminders.isEmpty())
+        assertEquals(TODAY.plusDays(2).atTime(9, 0), viewModel.uiState.value.nextReminder?.at)
+    }
+
+    @Test
+    fun detail_customReminderInPast_isRejected() = runTest {
         val list = listViewModel()
         backgroundScope.launch { list.uiState.collect {} }
         val viewModel = detailViewModel(localIdOf("KSEF-3"))
         backgroundScope.launch { viewModel.uiState.collect {} }
 
-        viewModel.onReminderDateSelected(TODAY.plusDays(1))
+        viewModel.onAddCustomReminder(TODAY, LocalTime(9, 0))
+
+        assertEquals(
+            BuddyDetailEvent.ShowMessage(UiText.Resource(Res.string.buddy_reminder_in_past)),
+            viewModel.events.first(),
+        )
+        assertNull(store.decisions.value[localIdOf("KSEF-3")])
+    }
+
+    @Test
+    fun detail_autoReminders_perInvoiceAndGlobalSwitch() = runTest {
+        val list = listViewModel()
+        backgroundScope.launch { list.uiState.collect {} }
+        val viewModel = detailViewModel(localIdOf("KSEF-3"))
+        backgroundScope.launch { viewModel.uiState.collect {} }
+
+        viewModel.onAutoRemindersChange(false)
         advanceUntilIdle()
 
-        val assessment = viewModel.uiState.value.assessment
-        assertEquals(TODAY.plusDays(3), assessment?.documentDueDate)
-        assertEquals(TODAY.plusDays(1), assessment?.reminderDate)
+        assertFalse(viewModel.uiState.value.autoRemindersEnabled)
+        assertNull(viewModel.uiState.value.nextReminder)
+        assertEquals(listOf(localIdOf("KSEF-3")), notifier.cancelled)
 
-        viewModel.onClearReminderDateClick()
+        viewModel.onAutoRemindersChange(true)
+        settingsStore.update { it.copy(enabled = false) }
         advanceUntilIdle()
 
-        assertEquals(TODAY.plusDays(3), viewModel.uiState.value.assessment?.reminderDate)
+        assertTrue(viewModel.uiState.value.autoRemindersEnabled)
+        assertFalse(viewModel.uiState.value.globalRemindersEnabled)
+        assertNull(viewModel.uiState.value.nextReminder)
+    }
+
+    @Test
+    fun list_calendarMonth_marksDueDatesAndPinsUnpaidOutside() = runTest {
+        val viewModel = listViewModel()
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.uiState.first { !it.isLoading && !it.isImporting }
+
+        viewModel.onViewModeChange(BuddyViewMode.CALENDAR)
+        val calendarUi = viewModel.uiState.value.calendar!!
+
+        assertEquals(CalendarRange.MONTH, calendarUi.model.range)
+        // Grudzień 2026: od poniedziałku 30.11 do niedzieli 3.01.2027.
+        assertEquals(LocalDate(2026, 11, 30), calendarUi.model.start)
+        assertEquals(LocalDate(2027, 1, 3), calendarUi.model.end)
+        assertEquals(5, calendarUi.model.weeks.size)
+        // Domyślnie wybrany jest dzisiejszy dzień z fakturą „dziś”.
+        assertEquals(TODAY, calendarUi.selectedDate)
+        assertEquals(listOf("KSEF-2"), calendarUi.selectedInvoices.map { it.invoice.ksefNumber })
+        // Bez jednego terminu: nie mieszczą się w żadnym dniu, więc są na górze.
+        assertEquals(
+            listOf("KSEF-4", "KSEF-6"),
+            calendarUi.model.outsideUnpaid.map { it.invoice.ksefNumber },
+        )
+    }
+
+    @Test
+    fun list_calendarWeek_navigationAndDaySelection() = runTest {
+        val viewModel = listViewModel()
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.uiState.first { !it.isLoading && !it.isImporting }
+        viewModel.onViewModeChange(BuddyViewMode.CALENDAR)
+
+        viewModel.onCalendarRangeChange(CalendarRange.WEEK)
+        val model = viewModel.uiState.value.calendar!!.model
+        assertEquals(TODAY, model.start)
+        assertEquals(
+            listOf("KSEF-1", "KSEF-4", "KSEF-6"),
+            model.outsideUnpaid.map { it.invoice.ksefNumber },
+        )
+
+        viewModel.onNextPeriodClick()
+        var calendarUi = viewModel.uiState.value.calendar!!
+        assertEquals(TODAY.plusDays(7), calendarUi.model.start)
+        assertNull(calendarUi.selectedDate)
+        assertEquals(
+            listOf("KSEF-1", "KSEF-2", "KSEF-3", "KSEF-4", "KSEF-6"),
+            calendarUi.model.outsideUnpaid.map { it.invoice.ksefNumber },
+        )
+
+        viewModel.onTodayClick()
+        viewModel.onDayClick(TODAY.plusDays(3))
+        calendarUi = viewModel.uiState.value.calendar!!
+        assertEquals(TODAY, calendarUi.model.start)
+        assertEquals(listOf("KSEF-3"), calendarUi.selectedInvoices.map { it.invoice.ksefNumber })
+
+        viewModel.onDayClick(TODAY.plusDays(3))
+        assertNull(viewModel.uiState.value.calendar!!.selectedDate)
+
+        viewModel.onViewModeChange(BuddyViewMode.LIST)
+        assertNull(viewModel.uiState.value.calendar)
+    }
+
+    @Test
+    fun settings_changesUpdatePlanPreview() = runTest {
+        val list = listViewModel()
+        backgroundScope.launch { list.uiState.collect {} }
+        val viewModel = BuddyReminderSettingsViewModel(observe(), settingsStore, planner, calendar)
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        // Dzisiejsze przypomnienia o 9:00 już minęły (jest 10:00).
+        assertEquals(
+            TODAY.plusDays(1).atTime(9, 0),
+            viewModel.uiState.value.upcoming.first().reminder.at,
+        )
+
+        viewModel.onTimeSelected(LocalTime(18, 0))
+        advanceUntilIdle()
+        assertEquals(TODAY.atTime(18, 0), viewModel.uiState.value.upcoming.first().reminder.at)
+        assertTrue(
+            viewModel.uiState.value.upcoming.size <= BuddyReminderSettingsViewModel.PREVIEW_LIMIT
+        )
+
+        viewModel.onDayBeforeClick(3)
+        viewModel.onDayBeforeClick(14)
+        viewModel.onDueDayChange(false)
+        viewModel.onOverdueRepeatSelected(OverdueRepeat.WEEKLY)
+        viewModel.onRemindToCheckChange(false)
+        advanceUntilIdle()
+        assertEquals(
+            ReminderSettings(
+                time = LocalTime(18, 0),
+                daysBefore = setOf(7, 1, 14),
+                onDueDay = false,
+                overdueRepeat = OverdueRepeat.WEEKLY,
+                remindToCheck = false,
+            ),
+            viewModel.uiState.value.settings,
+        )
+
+        viewModel.onEnabledChange(false)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.upcoming.isEmpty())
+
+        viewModel.onRestoreDefaultsClick()
+        advanceUntilIdle()
+        assertEquals(ReminderSettings(), viewModel.uiState.value.settings)
     }
 
     @Test

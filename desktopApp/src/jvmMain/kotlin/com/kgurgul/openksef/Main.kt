@@ -16,6 +16,8 @@
 
 package com.kgurgul.openksef
 
+// Zmodyfikowano na potrzeby KSeF Buddy (2026). Zob. NOTICE.
+
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.painter.BitmapPainter
@@ -46,7 +48,7 @@ fun main() {
 
     application {
         val icon = remember { loadAppIcon() }
-        Window(onCloseRequest = ::exitApplication, title = "Open KSeF", icon = icon) {
+        Window(onCloseRequest = ::exitApplication, title = "KSeF Buddy", icon = icon) {
             App()
             if (isAotTrainingRun) {
                 // The training run records the classes loaded at startup, then the app has to quit.

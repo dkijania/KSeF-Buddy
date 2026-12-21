@@ -19,6 +19,7 @@ package com.kgurgul.openksef.buddy.domain
 import com.kgurgul.openksef.domain.money.Money
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 
 /** Rodzaj dokumentu; tylko [REGULAR] może automatycznie trafić do „Do zapłaty”. */
 enum class BuddyInvoiceKind {
@@ -77,17 +78,22 @@ data class BuddyInvoice(
 data class StoredInvoice(val localId: String, val invoice: BuddyInvoice)
 
 /**
- * Decyzja użytkowniczki zapisana osobno od dokumentu. Import nigdy jej nie zmienia.
+ * Decyzje użytkowniczki zapisane tylko na tym telefonie, oddzielnie od dokumentu. Import nigdy ich
+ * nie zmienia.
  *
  * @property markedPaidAt kiedy oznaczono fakturę jako zapłaconą; null, gdy nie oznaczono
- * @property reminderDate ręcznie wybrany termin przypomnienia; nie nadpisuje terminu z dokumentu
+ * @property customReminders własne przypomnienia (data i godzina w Warszawie), niezależne od reguł
+ * @property autoRemindersOff wyłącza automatyczne przypomnienia tylko dla tej faktury
  */
-data class LocalDecision(val markedPaidAt: Instant? = null, val reminderDate: LocalDate? = null) {
+data class LocalDecision(
+    val markedPaidAt: Instant? = null,
+    val customReminders: List<LocalDateTime> = emptyList(),
+    val autoRemindersOff: Boolean = false,
+) {
     val isMarkedPaid: Boolean
         get() = markedPaidAt != null
 }
 
-/** Sekcje listy w kolejności wyświetlania. */
 enum class BuddySection {
     OVERDUE,
     TO_PAY,
@@ -145,8 +151,6 @@ sealed interface DueLabel {
  * Wynik klasyfikacji jednej faktury na dany dzień.
  *
  * @property documentDueDate termin z dokumentu, gdy jest dokładnie jeden
- * @property reminderDate data, od której liczymy przypomnienia: ręczna, a bez niej termin z
- *   dokumentu
  * @property daysUntilDue dni do terminu z dokumentu (ujemne po terminie); null bez jednego terminu
  */
 data class InvoiceAssessment(
@@ -156,7 +160,8 @@ data class InvoiceAssessment(
     val statusSource: StatusSource,
     val reviewReason: ReviewReason?,
     val documentDueDate: LocalDate?,
-    val reminderDate: LocalDate?,
+    /** Najbliższe własne przypomnienie od dziś, jeśli jest. */
+    val nextCustomReminder: LocalDateTime?,
     val daysUntilDue: Int?,
 ) {
     val localId: String

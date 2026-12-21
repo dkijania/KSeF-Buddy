@@ -46,8 +46,11 @@ import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
 import com.kgurgul.openksef.buddy.ui.BuddyDeepLinks
 import com.kgurgul.openksef.buddy.ui.detail.BuddyDetailScreen
 import com.kgurgul.openksef.buddy.ui.detail.BuddyDetailViewModel
+import com.kgurgul.openksef.buddy.ui.guide.TokenGuideScreen
 import com.kgurgul.openksef.buddy.ui.list.BuddyListScreen
 import com.kgurgul.openksef.buddy.ui.list.BuddyListViewModel
+import com.kgurgul.openksef.buddy.ui.settings.BuddyReminderSettingsScreen
+import com.kgurgul.openksef.buddy.ui.settings.BuddyReminderSettingsViewModel
 import com.kgurgul.openksef.common.ObserveAsEvents
 import com.kgurgul.openksef.ui.invoicedetail.InvoiceDetailScreen
 import com.kgurgul.openksef.ui.invoicedetail.InvoiceDetailViewModel
@@ -91,6 +94,12 @@ import org.koin.core.parameter.parametersOf
 
 /** Szczegóły faktury Buddy; [localId] to losowy identyfikator techniczny, nie numer faktury. */
 @Serializable data class BuddyDetailKey(val localId: String) : NavKey
+
+/** Ustawienia przypomnień Buddy. */
+@Serializable data object BuddyReminderSettingsKey : NavKey
+
+/** Przewodnik „Jak zdobyć token KSeF”. */
+@Serializable data object TokenGuideKey : NavKey
 
 @Composable
 fun AppNavigation() {
@@ -152,7 +161,12 @@ fun AppNavigation() {
                                 } else {
                                     null
                                 },
+                            onTokenGuideClick = { backStack.add(TokenGuideKey) },
                         )
+                    }
+
+                    entry<TokenGuideKey> {
+                        TokenGuideScreen(onClose = { backStack.removeLastOrNull() })
                     }
 
                     entry<InvoiceListKey> {
@@ -202,6 +216,15 @@ fun AppNavigation() {
                     entry<BuddyListKey> {
                         BuddyListScreen(
                             viewModel = koinViewModel<BuddyListViewModel>(),
+                            onInvoiceClick = { localId -> backStack.add(BuddyDetailKey(localId)) },
+                            onReminderSettingsClick = { backStack.add(BuddyReminderSettingsKey) },
+                        )
+                    }
+
+                    entry<BuddyReminderSettingsKey> {
+                        BuddyReminderSettingsScreen(
+                            viewModel = koinViewModel<BuddyReminderSettingsViewModel>(),
+                            onNavigateBack = { backStack.removeLastOrNull() },
                             onInvoiceClick = { localId -> backStack.add(BuddyDetailKey(localId)) },
                         )
                     }

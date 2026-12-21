@@ -25,13 +25,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -45,16 +53,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kgurgul.openksef.buddy.domain.BuddySection
+import com.kgurgul.openksef.buddy.domain.CalendarRange
 import com.kgurgul.openksef.buddy.domain.InvoiceAssessment
 import com.kgurgul.openksef.buddy.ui.dueLabelText
 import com.kgurgul.openksef.buddy.ui.formatAmount
 import com.kgurgul.openksef.buddy.ui.formatDate
+import com.kgurgul.openksef.buddy.ui.formatDateTime
 import com.kgurgul.openksef.buddy.ui.resolve
+import com.kgurgul.openksef.buddy.ui.sectionColor
 import com.kgurgul.openksef.buddy.ui.sectionTitle
 import com.kgurgul.openksef.buddy.ui.statusText
 import com.kgurgul.openksef.common.ObserveAsEvents
 import com.kgurgul.openksef.ui.components.PrimaryTopAppBar
+import kotlinx.datetime.LocalDate
 import openksef.shared.generated.resources.Res
+import openksef.shared.generated.resources.buddy_action_reminder_settings
 import openksef.shared.generated.resources.buddy_action_repeat_import
 import openksef.shared.generated.resources.buddy_action_simulate_invoice
 import openksef.shared.generated.resources.buddy_row_due
@@ -66,10 +79,16 @@ import openksef.shared.generated.resources.buddy_scope_hint
 import openksef.shared.generated.resources.buddy_section_empty
 import openksef.shared.generated.resources.buddy_section_with_count
 import openksef.shared.generated.resources.buddy_title
+import openksef.shared.generated.resources.buddy_view_calendar
+import openksef.shared.generated.resources.buddy_view_list
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-fun BuddyListScreen(viewModel: BuddyListViewModel, onInvoiceClick: (localId: String) -> Unit) {
+fun BuddyListScreen(
+    viewModel: BuddyListViewModel,
+    onInvoiceClick: (localId: String) -> Unit,
+    onReminderSettingsClick: () -> Unit,
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -84,22 +103,57 @@ fun BuddyListScreen(viewModel: BuddyListViewModel, onInvoiceClick: (localId: Str
     BuddyListScreen(
         uiState = uiState,
         snackbarHostState = snackbarHostState,
-        onInvoiceClick = onInvoiceClick,
-        onRepeatImportClick = viewModel::onRepeatImportClick,
-        onSimulateNewInvoiceClick = viewModel::onSimulateNewInvoiceClick,
+        actions =
+            BuddyListActions(
+                onInvoiceClick = onInvoiceClick,
+                onReminderSettingsClick = onReminderSettingsClick,
+                onRepeatImportClick = viewModel::onRepeatImportClick,
+                onSimulateNewInvoiceClick = viewModel::onSimulateNewInvoiceClick,
+                onViewModeChange = viewModel::onViewModeChange,
+                onCalendarRangeChange = viewModel::onCalendarRangeChange,
+                onPreviousPeriodClick = viewModel::onPreviousPeriodClick,
+                onNextPeriodClick = viewModel::onNextPeriodClick,
+                onTodayClick = viewModel::onTodayClick,
+                onDayClick = viewModel::onDayClick,
+            ),
     )
 }
+
+/** Akcje ekranu listy zebrane w jedną klasę, żeby bezstanowy ekran miał krótką sygnaturę. */
+data class BuddyListActions(
+    val onInvoiceClick: (localId: String) -> Unit = {},
+    val onReminderSettingsClick: () -> Unit = {},
+    val onRepeatImportClick: () -> Unit = {},
+    val onSimulateNewInvoiceClick: () -> Unit = {},
+    val onViewModeChange: (BuddyViewMode) -> Unit = {},
+    val onCalendarRangeChange: (CalendarRange) -> Unit = {},
+    val onPreviousPeriodClick: () -> Unit = {},
+    val onNextPeriodClick: () -> Unit = {},
+    val onTodayClick: () -> Unit = {},
+    val onDayClick: (LocalDate) -> Unit = {},
+)
 
 @Composable
 fun BuddyListScreen(
     uiState: BuddyListUiState,
     snackbarHostState: SnackbarHostState,
-    onInvoiceClick: (localId: String) -> Unit,
-    onRepeatImportClick: () -> Unit,
-    onSimulateNewInvoiceClick: () -> Unit,
+    actions: BuddyListActions,
 ) {
     Scaffold(
-        topBar = { PrimaryTopAppBar(title = stringResource(Res.string.buddy_title)) },
+        topBar = {
+            PrimaryTopAppBar(
+                title = stringResource(Res.string.buddy_title),
+                actions = {
+                    IconButton(onClick = actions.onReminderSettingsClick) {
+                        Icon(
+                            imageVector = Icons.Filled.NotificationsActive,
+                            contentDescription =
+                                stringResource(Res.string.buddy_action_reminder_settings),
+                        )
+                    }
+                },
+            )
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         LazyColumn(
@@ -114,13 +168,13 @@ fun BuddyListScreen(
                 item(key = "debug") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
-                            onClick = onSimulateNewInvoiceClick,
+                            onClick = actions.onSimulateNewInvoiceClick,
                             enabled = !uiState.isImporting,
                         ) {
                             Text(stringResource(Res.string.buddy_action_simulate_invoice))
                         }
                         OutlinedButton(
-                            onClick = onRepeatImportClick,
+                            onClick = actions.onRepeatImportClick,
                             enabled = !uiState.isImporting,
                         ) {
                             Text(stringResource(Res.string.buddy_action_repeat_import))
@@ -128,38 +182,17 @@ fun BuddyListScreen(
                     }
                 }
             }
+            item(key = "view-mode") {
+                ViewModeSwitch(selected = uiState.viewMode, onChange = actions.onViewModeChange)
+            }
             if (uiState.isImporting || uiState.isLoading) {
                 item(key = "progress") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             }
-            uiState.sections.forEach { section ->
-                item(key = "header-${section.section}") {
-                    Text(
-                        text =
-                            stringResource(
-                                Res.string.buddy_section_with_count,
-                                sectionTitle(section.section),
-                                section.count,
-                            ),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = sectionColor(section.section),
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
-                }
-                if (section.items.isEmpty()) {
-                    item(key = "empty-${section.section}") {
-                        Text(
-                            text = stringResource(Res.string.buddy_section_empty),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                items(section.items, key = { it.localId }) { assessment ->
-                    InvoiceRow(
-                        assessment = assessment,
-                        onClick = { onInvoiceClick(assessment.localId) },
-                    )
-                }
+            val calendar = uiState.calendar
+            if (uiState.viewMode == BuddyViewMode.CALENDAR && calendar != null) {
+                calendarItems(calendar = calendar, actions = actions)
+            } else {
+                sectionItems(uiState.sections, actions.onInvoiceClick)
             }
             item(key = "scope") {
                 Text(
@@ -169,6 +202,63 @@ fun BuddyListScreen(
                     modifier = Modifier.padding(vertical = 16.dp),
                 )
             }
+        }
+    }
+}
+
+private fun LazyListScope.sectionItems(
+    sections: List<BuddySectionUi>,
+    onInvoiceClick: (localId: String) -> Unit,
+) {
+    sections.forEach { section ->
+        item(key = "header-${section.section}") {
+            Text(
+                text =
+                    stringResource(
+                        Res.string.buddy_section_with_count,
+                        sectionTitle(section.section),
+                        section.count,
+                    ),
+                style = MaterialTheme.typography.titleMedium,
+                color = sectionColor(section.section),
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+        if (section.items.isEmpty()) {
+            item(key = "empty-${section.section}") {
+                Text(
+                    text = stringResource(Res.string.buddy_section_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        items(section.items, key = { it.localId }) { assessment ->
+            InvoiceRow(assessment = assessment, onClick = { onInvoiceClick(assessment.localId) })
+        }
+    }
+}
+
+@Composable
+private fun ViewModeSwitch(selected: BuddyViewMode, onChange: (BuddyViewMode) -> Unit) {
+    val modes = BuddyViewMode.entries
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        modes.forEachIndexed { index, mode ->
+            SegmentedButton(
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+                onClick = { onChange(mode) },
+                selected = mode == selected,
+                label = {
+                    Text(
+                        stringResource(
+                            when (mode) {
+                                BuddyViewMode.LIST -> Res.string.buddy_view_list
+                                BuddyViewMode.CALENDAR -> Res.string.buddy_view_calendar
+                            }
+                        )
+                    )
+                },
+            )
         }
     }
 }
@@ -197,7 +287,7 @@ private fun SampleDataBanner() {
 }
 
 @Composable
-private fun InvoiceRow(assessment: InvoiceAssessment, onClick: () -> Unit) {
+internal fun InvoiceRow(assessment: InvoiceAssessment, onClick: () -> Unit) {
     val invoice = assessment.invoice
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
@@ -239,7 +329,7 @@ private fun InvoiceRow(assessment: InvoiceAssessment, onClick: () -> Unit) {
 @Composable
 private fun dueLine(assessment: InvoiceAssessment): String {
     val dueDate = assessment.documentDueDate
-    val manualReminder = assessment.decision.reminderDate
+    val nextCustom = assessment.nextCustomReminder
     val parts = buildList {
         if (dueDate != null) {
             val label = assessment.dueLabel
@@ -249,23 +339,14 @@ private fun dueLine(assessment: InvoiceAssessment): String {
                         assessment.section == BuddySection.OVERDUE)
             add(
                 stringResource(Res.string.buddy_row_due, formatDate(dueDate)) +
-                    if (showLabel) " · ${dueLabelText(label!!)}" else ""
+                    if (showLabel) " · ${dueLabelText(label)}" else ""
             )
         } else {
             add(stringResource(Res.string.buddy_row_no_due))
         }
-        if (manualReminder != null && assessment.section != BuddySection.PAID) {
-            add(stringResource(Res.string.buddy_row_reminder, formatDate(manualReminder)))
+        if (nextCustom != null && assessment.section != BuddySection.PAID) {
+            add(stringResource(Res.string.buddy_row_reminder, formatDateTime(nextCustom)))
         }
     }
     return parts.joinToString(separator = " · ")
 }
-
-@Composable
-private fun sectionColor(section: BuddySection) =
-    when (section) {
-        BuddySection.OVERDUE -> MaterialTheme.colorScheme.error
-        BuddySection.TO_PAY -> MaterialTheme.colorScheme.primary
-        BuddySection.TO_CHECK -> MaterialTheme.colorScheme.tertiary
-        BuddySection.PAID -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
