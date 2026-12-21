@@ -68,11 +68,15 @@ baselineProfile {
 
 dependencies {
     implementation(projects.shared)
+    // KSeF Buddy: daty faktur w kodzie aplikacji (demo w debug).
+    implementation(libs.kotlinx.datetime)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.compose.uiToolingPreview)
     debugImplementation(libs.compose.uiTooling)
+    testImplementation(libs.kotlin.testJunit)
+    testImplementation(libs.kotlinx.coroutines.test)
     "baselineProfile"(projects.androidApp.baselineprofile)
 }
 

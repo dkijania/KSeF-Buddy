@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- KSeF Buddy: teksty powiadomień. Wersja publiczna (ekran blokady) nie zawiera danych faktury. -->
+<resources>
+    <string name="buddy_channel_payment_due">Terminy płatności</string>
+    <string name="buddy_channel_payment_due_description">Przypomnienia o terminach faktur zakupowych</string>
+    <string name="buddy_notification_public_title">KSeF Buddy</string>
+    <string name="buddy_notification_public_text">Masz faktury do sprawdzenia</string>
+    <string name="buddy_notification_due_today">Termin płatności dzisiaj</string>
+    <plurals name="buddy_notification_due_in_days">
+        <item quantity="one">Termin płatności za %d dzień</item>
+        <item quantity="few">Termin płatności za %d dni</item>
+        <item quantity="many">Termin płatności za %d dni</item>
+        <item quantity="other">Termin płatności za %d dni</item>
+    </plurals>
+    <plurals name="buddy_notification_overdue">
+        <item quantity="one">Faktura %d dzień po terminie</item>
+        <item quantity="few">Faktura %d dni po terminie</item>
+        <item quantity="many">Faktura %d dni po terminie</item>
+        <item quantity="other">Faktura %d dni po terminie</item>
+    </plurals>
+    <string name="buddy_notification_check_document">Sprawdź dokument</string>
+    <string name="buddy_notification_text">%1$s · %2$s · brak potwierdzenia zapłaty</string>
+    <string name="buddy_notification_text_check">%1$s · %2$s</string>
+</resources>

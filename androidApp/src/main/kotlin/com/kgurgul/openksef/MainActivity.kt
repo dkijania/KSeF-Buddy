@@ -16,6 +16,9 @@
 
 package com.kgurgul.openksef
 
+// Zmodyfikowano na potrzeby KSeF Buddy (2026). Zob. NOTICE.
+
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -23,23 +26,36 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import com.kgurgul.openksef.data.di.androidModule
-import com.kgurgul.openksef.di.appModule
-import org.koin.android.ext.koin.androidContext
-import org.koin.core.context.startKoin
+import com.kgurgul.openksef.buddy.domain.AndroidBuddyNotifier
+import com.kgurgul.openksef.buddy.ui.BuddyDeepLinks
+import org.koin.android.ext.android.inject
 
 class MainActivity : ComponentActivity() {
+
+    private val buddyDeepLinks: BuddyDeepLinks by inject()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        startKoin {
-            androidContext(applicationContext)
-            modules(appModule, androidModule)
-        }
+        // Koin startuje w BuddyApplication. Po odtworzeniu aktywności intencja była już obsłużona.
+        if (savedInstanceState == null) handleBuddyIntent(intent)
 
         setContent { App() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleBuddyIntent(intent)
+    }
+
+    /** Kliknięte powiadomienie Buddy'ego: otwórz szczegóły faktury o danym identyfikatorze. */
+    private fun handleBuddyIntent(intent: Intent?) {
+        val localId = intent?.getStringExtra(AndroidBuddyNotifier.EXTRA_LOCAL_ID) ?: return
+        intent.removeExtra(AndroidBuddyNotifier.EXTRA_LOCAL_ID)
+        buddyDeepLinks.openInvoice(localId)
     }
 }
 
