@@ -78,6 +78,23 @@ Cel tej sesji to działająca ścieżka od nowej faktury do wyciszenia alarmu. D
 
 **Koniec pierwszej sesji.** Zwróć faktyczną ścieżkę wygenerowanego APK. Nie deklaruj testu na urządzeniu, jeśli wykonano tylko kompilację lub testy jednostkowe.
 
+## Etap 1b — przypomnienia, kalendarz i powitanie (dodane przez właściciela)
+
+Dodane 21.12.2026 po pierwszym demo. Przypomnienia są główną funkcją aplikacji. Interpretacja i
+otwarte pytania: issue z etykietą `decyzja` w kamieniu milowym „Etap 1b” (#44).
+
+- Ustawienia przypomnień: godzina (domyślnie 09:00), dni przed terminem, dzień terminu, częstotliwość
+  po terminie, faktury do sprawdzenia, główny wyłącznik; podgląd najbliższych przypomnień (#45).
+- Pojedyncza faktura: własne przypomnienia z datą i godziną, wyłączenie automatycznych tylko dla niej
+  (#46).
+- Widok kalendarza: tydzień / 2 tygodnie / miesiąc, terminy i przypomnienia w dniach, na górze
+  nieopłacone poza widokiem (#47).
+- Ekran powitalny „KSeF Buddy” (#48) i przewodnik po tokenie z zaleceniem uprawnienia tylko do
+  przeglądania faktur (#49).
+
+Kryterium: testy domeny i VM; test właściciela na telefonie (#50). Dostarczanie przypomnień w tle o
+wybranej godzinie należy do etapu 5 i wymaga trwałego zapisu z etapu 3.
+
 ## Etap 2 — terminy i stan płatności z prawdziwej struktury XML
 
 Rozszerz parser na podstawie oficjalnego FA(3). Testuj na syntetycznych XML zgodnych ze schemą, w tym z domyślną przestrzenią nazw i prefiksami. Zachowaj testy dotychczasowego PDF. Nie wyciągaj danych z wizualizacji PDF ani za pomocą wyrażeń regularnych. Ogranicz rozmiar, głębokość i czas parsowania. Nie obsługuj DTD ani odwołań do zewnętrznych zasobów.
