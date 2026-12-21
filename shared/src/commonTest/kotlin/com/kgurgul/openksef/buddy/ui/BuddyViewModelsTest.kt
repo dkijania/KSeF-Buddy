@@ -21,10 +21,13 @@ import com.kgurgul.openksef.buddy.FakeBuddySource
 import com.kgurgul.openksef.buddy.TODAY
 import com.kgurgul.openksef.buddy.calendarAt
 import com.kgurgul.openksef.buddy.data.BuddyDebugActions
+import com.kgurgul.openksef.buddy.data.BuddyInvoiceStore
+import com.kgurgul.openksef.buddy.data.BuddyStorageUnavailableException
 import com.kgurgul.openksef.buddy.data.InMemoryBuddyInvoiceStore
 import com.kgurgul.openksef.buddy.domain.BuddySection
 import com.kgurgul.openksef.buddy.domain.CalendarRange
 import com.kgurgul.openksef.buddy.domain.CheckInvoiceReminderInteractor
+import com.kgurgul.openksef.buddy.domain.DeleteBuddyDataInteractor
 import com.kgurgul.openksef.buddy.domain.ImportBuddyInvoicesInteractor
 import com.kgurgul.openksef.buddy.domain.InMemoryReminderSettingsStore
 import com.kgurgul.openksef.buddy.domain.ObserveBuddyInvoicesInteractor
@@ -33,6 +36,7 @@ import com.kgurgul.openksef.buddy.domain.PaymentClassifier
 import com.kgurgul.openksef.buddy.domain.ReminderPlanner
 import com.kgurgul.openksef.buddy.domain.ReminderSettings
 import com.kgurgul.openksef.buddy.domain.ReminderType
+import com.kgurgul.openksef.buddy.domain.StoredInvoice
 import com.kgurgul.openksef.buddy.domain.UpdateInvoiceDecisionInteractor
 import com.kgurgul.openksef.buddy.plusDays
 import com.kgurgul.openksef.buddy.sixCaseInvoices
@@ -53,7 +57,10 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -62,8 +69,11 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atTime
+import kotlinx.datetime.toInstant
 import openksef.shared.generated.resources.Res
+import openksef.shared.generated.resources.buddy_data_deleted
 import openksef.shared.generated.resources.buddy_import_failed
 import openksef.shared.generated.resources.buddy_import_result
 import openksef.shared.generated.resources.buddy_marked_paid
@@ -97,13 +107,19 @@ class BuddyViewModelsTest {
         Dispatchers.resetMain()
     }
 
-    private fun observe() = ObserveBuddyInvoicesInteractor(dispatchers, store, classifier, calendar)
+    private fun observe(from: BuddyInvoiceStore = store) =
+        ObserveBuddyInvoicesInteractor(dispatchers, from, classifier, calendar)
 
-    private fun listViewModel(debugActions: BuddyDebugActions? = source) =
+    private fun listViewModel(
+        debugActions: BuddyDebugActions? = source,
+        from: BuddyInvoiceStore = store,
+    ) =
         BuddyListViewModel(
-            observeBuddyInvoicesInteractor = observe(),
+            observeBuddyInvoicesInteractor = observe(from),
             importBuddyInvoicesInteractor =
-                ImportBuddyInvoicesInteractor(dispatchers, source, store),
+                ImportBuddyInvoicesInteractor(dispatchers, source, from),
+            deleteBuddyDataInteractor =
+                DeleteBuddyDataInteractor(dispatchers, from, settingsStore, notifier),
             source = source,
             calendar = calendar,
             debugActions = debugActions,
@@ -157,6 +173,54 @@ class BuddyViewModelsTest {
             listOf("KSEF-2", "KSEF-3"),
             state.sections[1].items.map { it.invoice.ksefNumber },
         )
+    }
+
+    @Test
+    fun list_unavailableKey_showsActionableStateWithoutDeletingAndRetryRecovers() = runTest {
+        val locked = LockableStore(store)
+        val viewModel = listViewModel(from = locked)
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.uiState.first { !it.isLoading && !it.isImporting }
+
+        locked.unavailable = true
+        viewModel.onRetryStorageClick()
+        val broken = viewModel.uiState.first { it.storageUnavailable }
+
+        assertTrue(broken.sections.all { it.items.isEmpty() })
+        assertEquals(6, store.invoices.value.size, "nothing is deleted")
+
+        locked.unavailable = false
+        viewModel.onRetryStorageClick()
+        val recovered = viewModel.uiState.first { !it.storageUnavailable }
+        assertEquals(6, recovered.sections.sumOf { it.count })
+    }
+
+    @Test
+    fun list_deleteData_requiresConfirmationAndClearsDataSettingsAndAlerts() = runTest {
+        val viewModel = listViewModel()
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.uiState.first { !it.isLoading && !it.isImporting }
+        store.markPaid(localIdOf("KSEF-2"), TODAY.atTime(9, 0).toInstant(TimeZone.UTC))
+        settingsStore.update { it.copy(time = LocalTime(7, 0)) }
+
+        viewModel.onDeleteDataClick()
+        assertTrue(viewModel.uiState.value.showDeleteConfirmation)
+        viewModel.onDeleteDataDismiss()
+        assertFalse(viewModel.uiState.value.showDeleteConfirmation)
+        assertEquals(6, store.invoices.value.size)
+
+        viewModel.onDeleteDataClick()
+        viewModel.onDeleteDataConfirm()
+
+        assertEquals(
+            BuddyListEvent.ShowMessage(UiText.Resource(Res.string.buddy_data_deleted)),
+            viewModel.events.first(),
+        )
+        assertFalse(viewModel.uiState.value.showDeleteConfirmation)
+        assertTrue(store.invoices.value.isEmpty())
+        assertTrue(store.decisions.value.isEmpty())
+        assertEquals(ReminderSettings(), settingsStore.settings.value)
+        assertEquals(1, notifier.cancelledAll)
     }
 
     @Test
@@ -493,5 +557,16 @@ class BuddyViewModelsTest {
         val state = viewModel.uiState.first { !it.isLoading }
 
         assertTrue(state.isNotFound)
+    }
+}
+
+/** Magazyn, którego odczyt można „zablokować” jak przy utraconym kluczu. */
+private class LockableStore(private val delegate: InMemoryBuddyInvoiceStore) :
+    BuddyInvoiceStore by delegate {
+    var unavailable = false
+
+    override val invoices: Flow<List<StoredInvoice>> = flow {
+        if (unavailable) throw BuddyStorageUnavailableException()
+        emitAll(delegate.invoices)
     }
 }

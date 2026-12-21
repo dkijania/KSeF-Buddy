@@ -56,6 +56,12 @@ interface BuddyInvoiceStore {
 
     /** Włącza albo wyłącza automatyczne przypomnienia tylko dla tej faktury. */
     suspend fun setAutoRemindersOff(localId: String, off: Boolean)
+
+    /**
+     * Usuwa faktury, decyzje i ustawienia profilu. Gdy klucz jest niedostępny, a więc danych i tak
+     * nie da się odczytać, usuwa wszystkie dane Buddy'ego i tworzy nowe klucze.
+     */
+    suspend fun deleteProfileData()
 }
 
 /**
@@ -117,6 +123,11 @@ class InMemoryBuddyInvoiceStore(private val newId: () -> String = { Uuid.random(
 
     override suspend fun setAutoRemindersOff(localId: String, off: Boolean) {
         updateDecision(localId) { it.copy(autoRemindersOff = off) }
+    }
+
+    override suspend fun deleteProfileData() {
+        _invoices.value = emptyList()
+        _decisions.value = emptyMap()
     }
 
     private fun updateDecision(localId: String, change: (LocalDecision) -> LocalDecision) {

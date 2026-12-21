@@ -18,12 +18,14 @@ package com.kgurgul.openksef.buddy.domain
 
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceStore
+import com.kgurgul.openksef.buddy.data.BuddyStorageUnavailableException
 import com.kgurgul.openksef.buddy.data.ImportResult
 import com.kgurgul.openksef.common.IDispatchersProvider
 import com.kgurgul.openksef.domain.ImmutableInteractor
 import com.kgurgul.openksef.domain.ResultInteractor
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDateTime
@@ -45,6 +47,15 @@ class ObserveBuddyInvoicesInteractor(
             classifier.assessAll(invoices, decisions, calendar.today())
         }
 }
+
+/**
+ * Dla ekranów pomocniczych (szczegóły, ustawienia): przy niedostępnym kluczu pokazuj brak danych
+ * zamiast błędu. Stan wymagający działania pokazuje lista.
+ */
+fun Flow<List<InvoiceAssessment>>.emptyWhenStorageUnavailable(): Flow<List<InvoiceAssessment>> =
+    catch { e ->
+        if (e is BuddyStorageUnavailableException) emit(emptyList()) else throw e
+    }
 
 /** Pobiera faktury ze źródła i zapisuje je lokalnie; duplikaty są pomijane, decyzje zostają. */
 class ImportBuddyInvoicesInteractor(
@@ -111,6 +122,32 @@ class UpdateInvoiceDecisionInteractor(
     }
 }
 
+/**
+ * „Usuń dane z telefonu”: usuwa faktury, decyzje i ustawienia profilu oraz aktywne alerty. Nie
+ * dotyka KSeF ani danych w innych aplikacjach. Wywoływane wyłącznie po potwierdzeniu w UI.
+ */
+class DeleteBuddyDataInteractor(
+    dispatchersProvider: IDispatchersProvider,
+    private val store: BuddyInvoiceStore,
+    private val settingsStore: ReminderSettingsStore,
+    private val notifier: BuddyNotifier,
+) : ResultInteractor<Unit, Result<Unit>>() {
+
+    override val dispatcher = dispatchersProvider.io
+
+    override suspend fun doWork(params: Unit): Result<Unit> =
+        try {
+            notifier.cancelAll()
+            store.deleteProfileData()
+            settingsStore.update { ReminderSettings() }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+}
+
 /** Wynik ręcznego sprawdzenia przypomnienia dla jednej faktury. */
 sealed interface ReminderCheckResult {
     data class Shown(val reminder: BuddyReminder) : ReminderCheckResult
@@ -149,7 +186,7 @@ class CheckInvoiceReminderInteractor(
         val today = calendar.today()
         val assessment = classifier.assess(stored, decision, today)
         val reminder =
-            planner.remindersOn(assessment, settingsStore.settings.value, today).firstOrNull()
+            planner.remindersOn(assessment, settingsStore.current(), today).firstOrNull()
                 ?: return ReminderCheckResult.NotDueToday
         return if (notifier.showReminder(reminder, assessment)) {
             ReminderCheckResult.Shown(reminder)

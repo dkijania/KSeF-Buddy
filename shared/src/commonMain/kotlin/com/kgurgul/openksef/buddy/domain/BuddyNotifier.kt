@@ -29,6 +29,9 @@ interface BuddyNotifier {
 
     /** Usuwa aktywne powiadomienie faktury, np. po oznaczeniu zapłaty. */
     fun cancel(localId: String)
+
+    /** Usuwa wszystkie aktywne powiadomienia Buddy'ego (wylogowanie, usunięcie danych). */
+    fun cancelAll()
 }
 
 /** Implementacja dla platform bez powiadomień Buddy'ego (desktop, iOS). */
@@ -39,6 +42,8 @@ object NoOpBuddyNotifier : BuddyNotifier {
         false
 
     override fun cancel(localId: String) = Unit
+
+    override fun cancelAll() = Unit
 }
 
 expect fun defaultBuddyNotifier(): BuddyNotifier

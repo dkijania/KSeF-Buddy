@@ -122,6 +122,10 @@ class AndroidBuddyNotifier(private val context: Context) : BuddyNotifier {
         manager.cancel(notificationId(localId))
     }
 
+    override fun cancelAll() {
+        manager.cancelAll()
+    }
+
     private fun ensureChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val channel =

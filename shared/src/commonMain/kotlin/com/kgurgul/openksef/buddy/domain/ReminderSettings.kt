@@ -54,7 +54,11 @@ data class ReminderSettings(
 
 /** Ustawienia przypomnień. Etap 3 zastąpi pamięć trwałym zapisem za tym samym interfejsem. */
 interface ReminderSettingsStore {
+    /** Ustawienia do UI; przed pierwszym odczytem z dysku może to być wartość domyślna. */
     val settings: StateFlow<ReminderSettings>
+
+    /** Aktualne zapisane ustawienia, do pracy w tle. */
+    suspend fun current(): ReminderSettings = settings.value
 
     suspend fun update(transform: (ReminderSettings) -> ReminderSettings)
 }

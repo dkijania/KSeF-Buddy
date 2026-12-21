@@ -19,6 +19,7 @@ package com.kgurgul.openksef.buddy.ui.detail
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kgurgul.openksef.buddy.data.BuddyDebugActions
+import com.kgurgul.openksef.buddy.data.BuddyStorageUnavailableException
 import com.kgurgul.openksef.buddy.domain.BuddyCalendar
 import com.kgurgul.openksef.buddy.domain.BuddyReminder
 import com.kgurgul.openksef.buddy.domain.CheckInvoiceReminderInteractor
@@ -30,6 +31,7 @@ import com.kgurgul.openksef.buddy.domain.ReminderSettings
 import com.kgurgul.openksef.buddy.domain.ReminderSettingsStore
 import com.kgurgul.openksef.buddy.domain.UpdateInvoiceDecisionInteractor
 import com.kgurgul.openksef.buddy.domain.UpdateInvoiceDecisionInteractor.Params
+import com.kgurgul.openksef.buddy.domain.emptyWhenStorageUnavailable
 import com.kgurgul.openksef.common.UiText
 import com.kgurgul.openksef.domain.observe
 import kotlinx.coroutines.channels.Channel
@@ -56,6 +58,7 @@ import openksef.shared.generated.resources.buddy_reminder_in_past
 import openksef.shared.generated.resources.buddy_reminder_not_due
 import openksef.shared.generated.resources.buddy_reminder_removed
 import openksef.shared.generated.resources.buddy_reminder_shown
+import openksef.shared.generated.resources.buddy_storage_unavailable_short
 import org.jetbrains.compose.resources.StringResource
 
 /** Własne przypomnienie faktury; [isPast] dla już minionych. */
@@ -102,9 +105,10 @@ class BuddyDetailViewModel(
     private val hasDebugActions = debugActions != null
 
     val uiState: StateFlow<BuddyDetailUiState> =
-        combine(observeBuddyInvoicesInteractor.observe(), settingsStore.settings) {
-                assessments,
-                settings ->
+        combine(
+                observeBuddyInvoicesInteractor.observe().emptyWhenStorageUnavailable(),
+                settingsStore.settings,
+            ) { assessments, settings ->
                 val assessment = assessments.firstOrNull { it.localId == localId }
                 val now = calendar.nowLocal()
                 BuddyDetailUiState(
@@ -188,8 +192,14 @@ class BuddyDetailViewModel(
         message: StringResource,
     ) {
         viewModelScope.launch {
-            updateInvoiceDecisionInteractor(params)
-            eventChannel.send(BuddyDetailEvent.ShowMessage(UiText.Resource(message)))
+            val result =
+                try {
+                    updateInvoiceDecisionInteractor(params)
+                    message
+                } catch (_: BuddyStorageUnavailableException) {
+                    Res.string.buddy_storage_unavailable_short
+                }
+            eventChannel.send(BuddyDetailEvent.ShowMessage(UiText.Resource(result)))
         }
     }
 }

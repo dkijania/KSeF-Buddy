@@ -99,6 +99,7 @@ kotlin {
             implementation(libs.ktor.client.mock)
             implementation(libs.kotlinx.datetime)
         }
+        jvmTest.dependencies { implementation(libs.androidx.room.testing) }
         jvmMain.dependencies {
             implementation(libs.ktor.client.okhttp)
             implementation(libs.kotlinx.coroutinesSwing)

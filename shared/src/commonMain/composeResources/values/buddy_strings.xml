@@ -35,6 +35,18 @@
     <string name="buddy_import_result">Import: nowe %1$d, już znane %2$d</string>
     <string name="buddy_import_failed">Nie udało się pobrać faktur. Lista pokazuje zapisane dane.</string>
 
+    <!-- Dane na telefonie (etap 3) -->
+    <string name="buddy_storage_unavailable_title">Nie można odczytać zapisanych danych</string>
+    <string name="buddy_storage_unavailable_body">Klucz szyfrujący dane na tym telefonie jest niedostępny, np. po zmianie blokady ekranu albo przeniesieniu aplikacji. Dane nie zostały usunięte ani zapisane jawnie. Spróbuj ponownie. Jeśli to nie pomoże, usuń dane z telefonu i pobierz faktury jeszcze raz.</string>
+    <string name="buddy_storage_unavailable_short">Nie można zapisać zmiany: zapisane dane są nieczytelne.</string>
+    <string name="buddy_action_retry">Spróbuj ponownie</string>
+    <string name="buddy_action_delete_data">Usuń dane z telefonu</string>
+    <string name="buddy_delete_data_title">Usunąć dane z telefonu?</string>
+    <string name="buddy_delete_data_body">Usunięte zostaną zapisane faktury, oznaczenia zapłaty, własne przypomnienia i ustawienia przypomnień. Faktury w KSeF zostają bez zmian. Tej operacji nie można cofnąć.</string>
+    <string name="buddy_action_delete">Usuń</string>
+    <string name="buddy_data_deleted">Dane usunięte z telefonu.</string>
+    <string name="buddy_delete_failed">Nie udało się usunąć danych.</string>
+
     <string name="buddy_status_marked_paid">Oznaczona przez Ciebie jako zapłacona</string>
     <string name="buddy_status_document_paid">Zapłacono według faktury</string>
     <string name="buddy_status_no_confirmation">Brak potwierdzenia zapłaty</string>
@@ -200,5 +212,6 @@
     <string name="buddy_dialog_ok">Zapisz</string>
     <string name="buddy_dialog_cancel">Anuluj</string>
 
-    <string name="buddy_login_demo">Tryb demo: dane przykładowe</string>
+    <string name="buddy_login_demo">Wejdź w tryb demo (bez tokenu)</string>
+    <string name="buddy_login_demo_hint">Fikcyjne faktury zapisane tylko na tym telefonie. Pola poniżej służą do logowania do KSeF.</string>
 </resources>

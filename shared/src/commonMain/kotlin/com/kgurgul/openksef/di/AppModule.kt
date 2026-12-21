@@ -18,13 +18,17 @@ package com.kgurgul.openksef.di
 
 // Zmodyfikowano na potrzeby KSeF Buddy (2026). Zob. NOTICE.
 
+import com.kgurgul.openksef.buddy.data.BuddyCipher
+import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceStore
-import com.kgurgul.openksef.buddy.data.InMemoryBuddyInvoiceStore
+import com.kgurgul.openksef.buddy.data.RoomBuddyInvoiceStore
+import com.kgurgul.openksef.buddy.data.RoomReminderSettingsStore
+import com.kgurgul.openksef.buddy.data.defaultBuddyCipher
 import com.kgurgul.openksef.buddy.domain.BuddyCalendar
 import com.kgurgul.openksef.buddy.domain.BuddyNotifier
 import com.kgurgul.openksef.buddy.domain.CheckInvoiceReminderInteractor
+import com.kgurgul.openksef.buddy.domain.DeleteBuddyDataInteractor
 import com.kgurgul.openksef.buddy.domain.ImportBuddyInvoicesInteractor
-import com.kgurgul.openksef.buddy.domain.InMemoryReminderSettingsStore
 import com.kgurgul.openksef.buddy.domain.ObserveBuddyInvoicesInteractor
 import com.kgurgul.openksef.buddy.domain.PaymentClassifier
 import com.kgurgul.openksef.buddy.domain.ReminderPlanner
@@ -87,11 +91,14 @@ import com.kgurgul.openksef.ui.main.MainViewModel
 import com.kgurgul.openksef.ui.sendinvoice.SendInvoiceViewModel
 import com.kgurgul.openksef.ui.settings.SellerConfigViewModel
 import com.kgurgul.openksef.ui.settings.SettingsViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.serialization.json.Json
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
+import org.koin.dsl.bind
 import org.koin.dsl.module
 
 val appModule = module {
@@ -169,15 +176,22 @@ val appModule = module {
     single { BuddyCalendar() }
     single { PaymentClassifier() }
     single { ReminderPlanner() }
-    single<ReminderSettingsStore> { InMemoryReminderSettingsStore() }
-    single<BuddyInvoiceStore> { InMemoryBuddyInvoiceStore() }
+    single { get<AppDatabase>().buddyDao() }
+    single<BuddyCipher> { defaultBuddyCipher() }
+    // Profil wynika ze źródła faktur (demo albo KSeF); bez źródła ścieżka Buddy jest niedostępna.
+    single { get<BuddyInvoiceSource>().profile }
+    single { RoomBuddyInvoiceStore(get(), get(), get()) } bind BuddyInvoiceStore::class
+    single<ReminderSettingsStore> {
+        RoomReminderSettingsStore(get(), get(), get(), CoroutineScope(SupervisorJob()))
+    }
     single<BuddyNotifier> { defaultBuddyNotifier() }
     single { BuddyDeepLinks() }
     factoryOf(::ObserveBuddyInvoicesInteractor)
     factoryOf(::ImportBuddyInvoicesInteractor)
+    factoryOf(::DeleteBuddyDataInteractor)
     factoryOf(::UpdateInvoiceDecisionInteractor)
     factoryOf(::CheckInvoiceReminderInteractor)
-    viewModel { BuddyListViewModel(get(), get(), get(), get(), getOrNull()) }
+    viewModel { BuddyListViewModel(get(), get(), get(), get(), get(), getOrNull()) }
     viewModel { params ->
         BuddyDetailViewModel(params.get(), get(), get(), get(), get(), get(), get(), getOrNull())
     }

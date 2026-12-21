@@ -18,6 +18,7 @@ package com.kgurgul.openksef.buddy
 
 import com.kgurgul.openksef.buddy.data.BuddyDebugActions
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
+import com.kgurgul.openksef.buddy.data.BuddyProfile
 import com.kgurgul.openksef.buddy.domain.BuddyCalendar
 import com.kgurgul.openksef.buddy.domain.BuddyInvoice
 import com.kgurgul.openksef.buddy.domain.BuddyInvoiceKind
@@ -89,14 +90,21 @@ class FakeBuddyNotifier(var allowed: Boolean = true) : BuddyNotifier {
         return true
     }
 
+    var cancelledAll = 0
+
     override fun cancel(localId: String) {
         cancelled += localId
+    }
+
+    override fun cancelAll() {
+        cancelledAll++
     }
 }
 
 class FakeBuddySource(
     var invoices: List<BuddyInvoice> = emptyList(),
     override val isSampleData: Boolean = true,
+    override val profile: BuddyProfile = BuddyProfile.DEMO,
 ) : BuddyInvoiceSource, BuddyDebugActions {
     var failure: Exception? = null
     var simulated = 0

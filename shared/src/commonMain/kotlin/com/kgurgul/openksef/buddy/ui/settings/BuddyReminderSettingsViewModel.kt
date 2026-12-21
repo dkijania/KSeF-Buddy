@@ -18,6 +18,7 @@ package com.kgurgul.openksef.buddy.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kgurgul.openksef.buddy.data.BuddyStorageUnavailableException
 import com.kgurgul.openksef.buddy.domain.BuddyCalendar
 import com.kgurgul.openksef.buddy.domain.BuddyReminder
 import com.kgurgul.openksef.buddy.domain.InvoiceAssessment
@@ -26,6 +27,7 @@ import com.kgurgul.openksef.buddy.domain.OverdueRepeat
 import com.kgurgul.openksef.buddy.domain.ReminderPlanner
 import com.kgurgul.openksef.buddy.domain.ReminderSettings
 import com.kgurgul.openksef.buddy.domain.ReminderSettingsStore
+import com.kgurgul.openksef.buddy.domain.emptyWhenStorageUnavailable
 import com.kgurgul.openksef.domain.observe
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -52,9 +54,10 @@ class BuddyReminderSettingsViewModel(
 ) : ViewModel() {
 
     val uiState: StateFlow<BuddyReminderSettingsUiState> =
-        combine(observeBuddyInvoicesInteractor.observe(), settingsStore.settings) {
-                assessments,
-                settings ->
+        combine(
+                observeBuddyInvoicesInteractor.observe().emptyWhenStorageUnavailable(),
+                settingsStore.settings,
+            ) { assessments, settings ->
                 val byId = assessments.associateBy { it.localId }
                 BuddyReminderSettingsUiState(
                     isLoading = false,
@@ -98,7 +101,12 @@ class BuddyReminderSettingsViewModel(
     fun onRestoreDefaultsClick() = update { ReminderSettings() }
 
     private fun update(transform: (ReminderSettings) -> ReminderSettings) {
-        viewModelScope.launch { settingsStore.update(transform) }
+        viewModelScope.launch {
+            // Bez klucza nie da się przypisać ustawień do profilu; lista pokazuje wtedy stan błędu.
+            try {
+                settingsStore.update(transform)
+            } catch (_: BuddyStorageUnavailableException) {}
+        }
     }
 
     companion object {

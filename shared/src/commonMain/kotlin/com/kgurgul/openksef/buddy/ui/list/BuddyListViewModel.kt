@@ -20,29 +20,37 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kgurgul.openksef.buddy.data.BuddyDebugActions
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
+import com.kgurgul.openksef.buddy.data.BuddyStorageUnavailableException
 import com.kgurgul.openksef.buddy.domain.BuddyCalendar
 import com.kgurgul.openksef.buddy.domain.BuddySection
 import com.kgurgul.openksef.buddy.domain.CalendarBuilder
 import com.kgurgul.openksef.buddy.domain.CalendarModel
 import com.kgurgul.openksef.buddy.domain.CalendarRange
+import com.kgurgul.openksef.buddy.domain.DeleteBuddyDataInteractor
 import com.kgurgul.openksef.buddy.domain.ImportBuddyInvoicesInteractor
 import com.kgurgul.openksef.buddy.domain.InvoiceAssessment
 import com.kgurgul.openksef.buddy.domain.ObserveBuddyInvoicesInteractor
 import com.kgurgul.openksef.common.UiText
 import com.kgurgul.openksef.domain.invoke
 import com.kgurgul.openksef.domain.observe
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import openksef.shared.generated.resources.Res
+import openksef.shared.generated.resources.buddy_data_deleted
+import openksef.shared.generated.resources.buddy_delete_failed
 import openksef.shared.generated.resources.buddy_import_failed
 import openksef.shared.generated.resources.buddy_import_result
 
@@ -72,6 +80,9 @@ data class BuddyCalendarUi(
  * @property calendar model kalendarza; null w trybie listy
  * @property isSampleData źródło podaje dane przykładowe (baner „Dane przykładowe”)
  * @property hasDebugActions dostępne akcje demo (tylko build debug)
+ * @property storageUnavailable zapisanych danych nie da się odczytać (np. utracony klucz); dane nie
+ *   zostały usunięte, a użytkownik decyduje, czy ponowić próbę, czy je usunąć
+ * @property showDeleteConfirmation widoczne pytanie o usunięcie danych z telefonu
  */
 data class BuddyListUiState(
     val sections: List<BuddySectionUi> =
@@ -82,15 +93,26 @@ data class BuddyListUiState(
     val hasDebugActions: Boolean = false,
     val viewMode: BuddyViewMode = BuddyViewMode.LIST,
     val calendar: BuddyCalendarUi? = null,
+    val storageUnavailable: Boolean = false,
+    val showDeleteConfirmation: Boolean = false,
 )
 
 sealed interface BuddyListEvent {
     data class ShowMessage(val message: UiText) : BuddyListEvent
 }
 
+/** Odczyt magazynu: dane albo informacja, że klucz jest niedostępny. */
+private sealed interface StoreRead {
+    data class Data(val assessments: List<InvoiceAssessment>) : StoreRead
+
+    data object Unavailable : StoreRead
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
 class BuddyListViewModel(
     observeBuddyInvoicesInteractor: ObserveBuddyInvoicesInteractor,
     private val importBuddyInvoicesInteractor: ImportBuddyInvoicesInteractor,
+    private val deleteBuddyDataInteractor: DeleteBuddyDataInteractor,
     source: BuddyInvoiceSource,
     private val calendar: BuddyCalendar,
     private val debugActions: BuddyDebugActions?,
@@ -107,14 +129,27 @@ class BuddyListViewModel(
 
     private val isImporting = MutableStateFlow(false)
     private val selection = MutableStateFlow(ViewSelection())
+    private val showDeleteConfirmation = MutableStateFlow(false)
+    private val readAttempt = MutableStateFlow(0)
+
+    private val storeRead: Flow<StoreRead> = readAttempt.flatMapLatest {
+        observeBuddyInvoicesInteractor
+            .observe()
+            .map<List<InvoiceAssessment>, StoreRead> { StoreRead.Data(it) }
+            .catch { e ->
+                if (e is BuddyStorageUnavailableException) emit(StoreRead.Unavailable) else throw e
+            }
+    }
     private val staticState =
         BuddyListUiState(isSampleData = source.isSampleData, hasDebugActions = debugActions != null)
 
     val uiState: StateFlow<BuddyListUiState> =
-        combine(observeBuddyInvoicesInteractor.observe(), isImporting, selection) {
-                assessments,
+        combine(storeRead, isImporting, selection, showDeleteConfirmation) {
+                read,
                 importing,
-                selection ->
+                selection,
+                deleteDialog ->
+                val assessments = (read as? StoreRead.Data)?.assessments ?: emptyList()
                 staticState.copy(
                     sections =
                         BuddySection.entries.map { section ->
@@ -129,6 +164,8 @@ class BuddyListViewModel(
                         } else {
                             null
                         },
+                    storageUnavailable = read is StoreRead.Unavailable,
+                    showDeleteConfirmation = deleteDialog,
                 )
             }
             .stateIn(
@@ -211,6 +248,33 @@ class BuddyListViewModel(
                 selected?.let { date -> assessments.filter { it.documentDueDate == date } }
                     ?: emptyList(),
         )
+    }
+
+    /** Ponawia odczyt danych po błędzie klucza; niczego nie usuwa. */
+    fun onRetryStorageClick() {
+        readAttempt.update { it + 1 }
+    }
+
+    fun onDeleteDataClick() {
+        showDeleteConfirmation.value = true
+    }
+
+    fun onDeleteDataDismiss() {
+        showDeleteConfirmation.value = false
+    }
+
+    fun onDeleteDataConfirm() {
+        showDeleteConfirmation.value = false
+        viewModelScope.launch {
+            val message =
+                deleteBuddyDataInteractor(Unit)
+                    .fold(
+                        onSuccess = { Res.string.buddy_data_deleted },
+                        onFailure = { Res.string.buddy_delete_failed },
+                    )
+            readAttempt.update { it + 1 }
+            eventChannel.send(BuddyListEvent.ShowMessage(UiText.Resource(message)))
+        }
     }
 
     /** Ponawia import tych samych dokumentów; znane faktury nie są dublowane. */

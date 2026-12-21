@@ -1,0 +1,139 @@
+/*
+ * Copyright 2026 dkijania (KSeF Buddy)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.kgurgul.openksef.buddy.data.db
+
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Faktura Buddy'ego. Jawne są tylko losowy [id], [profileId] i [lookupKey] (HMAC numeru KSeF w
+ * profilu); dane dokumentu leżą w zaszyfrowanym [payload].
+ */
+@Entity(
+    tableName = "buddy_invoice",
+    indices = [Index(value = ["profileId", "lookupKey"], unique = true)],
+)
+class BuddyInvoiceEntity(
+    @PrimaryKey val id: String,
+    val profileId: String,
+    val lookupKey: String,
+    val payload: ByteArray,
+    /** Kolejność dodania; tylko do stabilnego porządku, bez znaczenia biznesowego. */
+    val position: Long,
+)
+
+/** Decyzja lokalna pod kluczem faktury, zapisana osobno od dokumentu. */
+@Entity(tableName = "buddy_decision")
+class BuddyDecisionEntity(@PrimaryKey val invoiceId: String, val payload: ByteArray)
+
+/** Ustawienia przypomnień profilu (bez danych faktur, więc jawny JSON). */
+@Entity(tableName = "buddy_reminder_settings")
+class BuddyReminderSettingsEntity(@PrimaryKey val profileId: String, val json: String)
+
+@Dao
+abstract class BuddyDao {
+
+    @Query("SELECT * FROM buddy_invoice WHERE profileId = :profileId ORDER BY position")
+    abstract fun observeInvoices(profileId: String): Flow<List<BuddyInvoiceEntity>>
+
+    @Query(
+        "SELECT d.* FROM buddy_decision d INNER JOIN buddy_invoice i ON i.id = d.invoiceId " +
+            "WHERE i.profileId = :profileId"
+    )
+    abstract fun observeDecisions(profileId: String): Flow<List<BuddyDecisionEntity>>
+
+    @Query("SELECT * FROM buddy_invoice WHERE profileId = :profileId")
+    abstract suspend fun invoices(profileId: String): List<BuddyInvoiceEntity>
+
+    @Query("SELECT COALESCE(MAX(position), 0) FROM buddy_invoice")
+    abstract suspend fun maxPosition(): Long
+
+    @Query("SELECT COUNT(*) FROM buddy_invoice WHERE id = :id AND profileId = :profileId")
+    abstract suspend fun countInvoice(id: String, profileId: String): Int
+
+    @Insert abstract suspend fun insertInvoices(invoices: List<BuddyInvoiceEntity>)
+
+    @Update abstract suspend fun updateInvoices(invoices: List<BuddyInvoiceEntity>)
+
+    /** Import w jednej transakcji: albo wszystkie faktury, albo żadna. */
+    @Transaction
+    open suspend fun applyImport(
+        toInsert: List<BuddyInvoiceEntity>,
+        toUpdate: List<BuddyInvoiceEntity>,
+    ) {
+        if (toInsert.isNotEmpty()) insertInvoices(toInsert)
+        if (toUpdate.isNotEmpty()) updateInvoices(toUpdate)
+    }
+
+    @Query("SELECT * FROM buddy_decision WHERE invoiceId = :invoiceId")
+    abstract suspend fun decision(invoiceId: String): BuddyDecisionEntity?
+
+    @Upsert abstract suspend fun upsertDecision(decision: BuddyDecisionEntity)
+
+    @Query("DELETE FROM buddy_decision WHERE invoiceId = :invoiceId")
+    abstract suspend fun deleteDecision(invoiceId: String)
+
+    @Query("SELECT * FROM buddy_reminder_settings WHERE profileId = :profileId")
+    abstract fun observeSettings(profileId: String): Flow<BuddyReminderSettingsEntity?>
+
+    @Query("SELECT * FROM buddy_reminder_settings WHERE profileId = :profileId")
+    abstract suspend fun settings(profileId: String): BuddyReminderSettingsEntity?
+
+    @Upsert abstract suspend fun upsertSettings(settings: BuddyReminderSettingsEntity)
+
+    @Query(
+        "DELETE FROM buddy_decision WHERE invoiceId IN " +
+            "(SELECT id FROM buddy_invoice WHERE profileId = :profileId)"
+    )
+    abstract suspend fun deleteDecisionsOfProfile(profileId: String)
+
+    @Query("DELETE FROM buddy_invoice WHERE profileId = :profileId")
+    abstract suspend fun deleteInvoicesOfProfile(profileId: String)
+
+    @Query("DELETE FROM buddy_reminder_settings WHERE profileId = :profileId")
+    abstract suspend fun deleteSettingsOfProfile(profileId: String)
+
+    @Query("DELETE FROM buddy_decision") abstract suspend fun deleteAllDecisions()
+
+    @Query("DELETE FROM buddy_invoice") abstract suspend fun deleteAllInvoices()
+
+    @Query("DELETE FROM buddy_reminder_settings") abstract suspend fun deleteAllSettings()
+
+    /** Usuwa wszystkie dane Buddy'ego, gdy nie da się ich przypisać do profilu (brak klucza). */
+    @Transaction
+    open suspend fun deleteAllBuddyData() {
+        deleteAllDecisions()
+        deleteAllInvoices()
+        deleteAllSettings()
+    }
+
+    /** Usuwa faktury profilu razem z ich decyzjami i ustawieniami. */
+    @Transaction
+    open suspend fun deleteInvoiceData(profileId: String) {
+        deleteDecisionsOfProfile(profileId)
+        deleteInvoicesOfProfile(profileId)
+        deleteSettingsOfProfile(profileId)
+    }
+}

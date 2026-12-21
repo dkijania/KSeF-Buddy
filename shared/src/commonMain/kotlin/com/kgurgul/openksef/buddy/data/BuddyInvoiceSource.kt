@@ -28,6 +28,9 @@ interface BuddyInvoiceSource {
     /** True, gdy źródło podaje dane przykładowe; ekran pokazuje wtedy baner „Dane przykładowe”. */
     val isSampleData: Boolean
 
+    /** Profil, do którego należą dokumenty tego źródła. Dane innych profili są niewidoczne. */
+    val profile: BuddyProfile
+
     /** Pobiera aktualny zestaw faktur otrzymanych. Może zwrócić dokumenty już znane. */
     suspend fun fetchReceivedInvoices(): List<BuddyInvoice>
 }

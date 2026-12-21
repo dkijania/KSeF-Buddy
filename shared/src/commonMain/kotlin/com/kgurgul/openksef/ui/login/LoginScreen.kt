@@ -51,6 +51,7 @@ import openksef.shared.generated.resources.app_subtitle
 import openksef.shared.generated.resources.biometric_prompt_subtitle
 import openksef.shared.generated.resources.biometric_prompt_title
 import openksef.shared.generated.resources.buddy_login_demo
+import openksef.shared.generated.resources.buddy_login_demo_hint
 import openksef.shared.generated.resources.buddy_logo
 import openksef.shared.generated.resources.buddy_token_guide_link
 import openksef.shared.generated.resources.login_environment_label
@@ -178,7 +179,26 @@ fun LoginScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                Spacer(modifier = Modifier.height(48.dp))
+                // Tryb demo (tylko debug) na górze: działa bez tokenu i bez sieci.
+                if (onDemoClick != null) {
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Button(
+                        onClick = onDemoClick,
+                        enabled = !uiState.isLoading,
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                    ) {
+                        Text(stringResource(Res.string.buddy_login_demo))
+                    }
+                    Text(
+                        text = stringResource(Res.string.buddy_login_demo_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
+                } else {
+                    Spacer(modifier = Modifier.height(48.dp))
+                }
 
                 OutlinedTextField(
                     value = uiState.nip,
@@ -301,17 +321,6 @@ fun LoginScreen(
                         )
                     } else {
                         Text(stringResource(Res.string.login_sign_in))
-                    }
-                }
-
-                if (onDemoClick != null) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedButton(
-                        onClick = onDemoClick,
-                        enabled = !uiState.isLoading,
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
-                    ) {
-                        Text(stringResource(Res.string.buddy_login_demo))
                     }
                 }
 

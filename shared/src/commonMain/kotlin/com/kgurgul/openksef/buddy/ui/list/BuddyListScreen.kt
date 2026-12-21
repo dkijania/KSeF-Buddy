@@ -43,6 +43,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -55,6 +56,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kgurgul.openksef.buddy.domain.BuddySection
 import com.kgurgul.openksef.buddy.domain.CalendarRange
 import com.kgurgul.openksef.buddy.domain.InvoiceAssessment
+import com.kgurgul.openksef.buddy.ui.DeleteDataDialog
+import com.kgurgul.openksef.buddy.ui.StorageUnavailableCard
 import com.kgurgul.openksef.buddy.ui.dueLabelText
 import com.kgurgul.openksef.buddy.ui.formatAmount
 import com.kgurgul.openksef.buddy.ui.formatDate
@@ -67,6 +70,7 @@ import com.kgurgul.openksef.common.ObserveAsEvents
 import com.kgurgul.openksef.ui.components.PrimaryTopAppBar
 import kotlinx.datetime.LocalDate
 import openksef.shared.generated.resources.Res
+import openksef.shared.generated.resources.buddy_action_delete_data
 import openksef.shared.generated.resources.buddy_action_reminder_settings
 import openksef.shared.generated.resources.buddy_action_repeat_import
 import openksef.shared.generated.resources.buddy_action_simulate_invoice
@@ -115,6 +119,10 @@ fun BuddyListScreen(
                 onNextPeriodClick = viewModel::onNextPeriodClick,
                 onTodayClick = viewModel::onTodayClick,
                 onDayClick = viewModel::onDayClick,
+                onRetryStorageClick = viewModel::onRetryStorageClick,
+                onDeleteDataClick = viewModel::onDeleteDataClick,
+                onDeleteDataConfirm = viewModel::onDeleteDataConfirm,
+                onDeleteDataDismiss = viewModel::onDeleteDataDismiss,
             ),
     )
 }
@@ -131,6 +139,10 @@ data class BuddyListActions(
     val onNextPeriodClick: () -> Unit = {},
     val onTodayClick: () -> Unit = {},
     val onDayClick: (LocalDate) -> Unit = {},
+    val onRetryStorageClick: () -> Unit = {},
+    val onDeleteDataClick: () -> Unit = {},
+    val onDeleteDataConfirm: () -> Unit = {},
+    val onDeleteDataDismiss: () -> Unit = {},
 )
 
 @Composable
@@ -189,7 +201,14 @@ fun BuddyListScreen(
                 item(key = "progress") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             }
             val calendar = uiState.calendar
-            if (uiState.viewMode == BuddyViewMode.CALENDAR && calendar != null) {
+            if (uiState.storageUnavailable) {
+                item(key = "storage-unavailable") {
+                    StorageUnavailableCard(
+                        onRetryClick = actions.onRetryStorageClick,
+                        onDeleteClick = actions.onDeleteDataClick,
+                    )
+                }
+            } else if (uiState.viewMode == BuddyViewMode.CALENDAR && calendar != null) {
                 calendarItems(calendar = calendar, actions = actions)
             } else {
                 sectionItems(uiState.sections, actions.onInvoiceClick)
@@ -199,10 +218,26 @@ fun BuddyListScreen(
                     text = stringResource(Res.string.buddy_scope_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 16.dp),
+                    modifier = Modifier.padding(top = 16.dp),
                 )
             }
+            if (!uiState.storageUnavailable) {
+                item(key = "delete-data") {
+                    TextButton(onClick = actions.onDeleteDataClick) {
+                        Text(
+                            text = stringResource(Res.string.buddy_action_delete_data),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
         }
+    }
+    if (uiState.showDeleteConfirmation) {
+        DeleteDataDialog(
+            onConfirm = actions.onDeleteDataConfirm,
+            onDismiss = actions.onDeleteDataDismiss,
+        )
     }
 }
 

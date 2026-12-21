@@ -16,6 +16,8 @@
 
 package com.kgurgul.openksef.data.local.db
 
+// Zmodyfikowano na potrzeby KSeF Buddy (2026). Zob. NOTICE.
+
 import androidx.room.AutoMigration
 import androidx.room.ConstructedBy
 import androidx.room.Database
@@ -23,15 +25,27 @@ import androidx.room.RoomDatabase
 import androidx.room.RoomDatabaseConstructor
 import androidx.room.TypeConverters
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.kgurgul.openksef.buddy.data.db.BuddyDao
+import com.kgurgul.openksef.buddy.data.db.BuddyDecisionEntity
+import com.kgurgul.openksef.buddy.data.db.BuddyInvoiceEntity
+import com.kgurgul.openksef.buddy.data.db.BuddyReminderSettingsEntity
 import kotlinx.coroutines.Dispatchers
 
 const val DATABASE_FILE_NAME = "openksef.db"
 
 @Database(
-    entities = [InvoiceTemplateEntity::class, SellerConfigEntity::class],
-    version = 2,
+    entities =
+        [
+            InvoiceTemplateEntity::class,
+            SellerConfigEntity::class,
+            BuddyInvoiceEntity::class,
+            BuddyDecisionEntity::class,
+            BuddyReminderSettingsEntity::class,
+        ],
+    version = 3,
     // 1 -> 2: seller bank account and EU buyer identification of templates.
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    // 2 -> 3: KSeF Buddy tables (only adds tables; no destructive migration).
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 @TypeConverters(InvoiceTemplateItemConverter::class)
 @ConstructedBy(AppDatabaseConstructor::class)
@@ -39,6 +53,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun invoiceTemplateDao(): InvoiceTemplateDao
 
     abstract fun sellerConfigDao(): SellerConfigDao
+
+    abstract fun buddyDao(): BuddyDao
 }
 
 // The compiler generates the `actual` implementations per platform.

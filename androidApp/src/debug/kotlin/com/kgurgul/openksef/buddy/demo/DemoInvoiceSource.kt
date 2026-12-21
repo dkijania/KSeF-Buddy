@@ -18,6 +18,7 @@ package com.kgurgul.openksef.buddy.demo
 
 import com.kgurgul.openksef.buddy.data.BuddyDebugActions
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
+import com.kgurgul.openksef.buddy.data.BuddyProfile
 import com.kgurgul.openksef.buddy.domain.BuddyCalendar
 import com.kgurgul.openksef.buddy.domain.BuddyInvoice
 import com.kgurgul.openksef.buddy.domain.BuddyInvoiceKind
@@ -38,6 +39,8 @@ class DemoInvoiceSource(private val calendar: BuddyCalendar) :
     BuddyInvoiceSource, BuddyDebugActions {
 
     override val isSampleData: Boolean = true
+
+    override val profile: BuddyProfile = BuddyProfile.DEMO
 
     private val simulatedCount = MutableStateFlow(0)
 
