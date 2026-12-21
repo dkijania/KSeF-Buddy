@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Etykieta wersji debug, żeby na telefonie odróżnić ją od wydania. -->
+<resources>
+    <string name="app_name">KSeF Buddy (debug)</string>
+</resources>
