@@ -16,14 +16,14 @@
 
 package com.kgurgul.openksef.data.remote
 
+// Zmodyfikowano na potrzeby KSeF Buddy (2026). Zob. NOTICE.
+
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpResponseValidator
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
-import io.ktor.client.plugins.logging.LogLevel
-import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.request.header
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
@@ -50,13 +50,15 @@ internal fun HttpResponse.retryAfterSeconds(): Int? =
 /**
  * Configuration shared by every HTTP client talking to the KSeF API:
  * - JSON (de)serialization,
+ * - no request/response logging (tokens and invoice data must never reach logs),
  * - errors requested in the *Problem Details* format and surfaced as [KsefApiException],
  * - short `429 Too Many Requests` waits (see `Retry-After`) retried transparently.
  */
 internal fun HttpClientConfig<*>.installKsefDefaults(json: Json) {
     expectSuccess = true
     install(ContentNegotiation) { json(json, contentType = ContentType.Any) }
-    install(Logging) { level = LogLevel.HEADERS }
+    // Brak pluginu Logging: nagłówki (Authorization) i treści odpowiedzi zawierają tokeny
+    // i dane faktur, więc nie mogą trafić do logów, również w buildzie debug.
     install(HttpRequestRetry) {
         retryOnExceptionIf { _, _ -> false }
         retryIf(maxRetries = MAX_RATE_LIMIT_RETRIES) { _, response ->

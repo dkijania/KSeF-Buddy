@@ -16,6 +16,9 @@
 
 package com.kgurgul.openksef.data.remote
 
+// Zmodyfikowano na potrzeby KSeF Buddy (2026). Zob. NOTICE.
+
+import com.kgurgul.openksef.common.toSafeLogDescription
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -116,5 +119,35 @@ class KsefApiExceptionTest {
         assertEquals("KSeF API HTTP 500", KsefApiException.from(500, "Server Error").message)
         assertEquals("KSeF API HTTP 502", KsefApiException.from(502, "").message)
         assertEquals("KSeF API HTTP 400", KsefApiException.from(400, "[1, 2]").message)
+    }
+
+    @Test
+    fun toSafeLogDescription_omitsMessageBodyAndUrl() {
+        val body =
+            """{"errors": [{"code": 21405, "description": "Brak uprawnień dla NIP 1234567890",
+                "details": ["Faktura 1234567890-20261221-ABCDEF-01"]}], "reasonCode": "missing-permissions"}"""
+        val exception =
+            KsefApiException.from(
+                statusCode = 403,
+                body = body,
+                url =
+                    "https://api-test.ksef.mf.gov.pl/v2/invoices/ksef/1234567890-20261221-ABCDEF-01",
+            )
+
+        val description = exception.toSafeLogDescription()
+
+        assertEquals(
+            "KsefApiException(status=403, codes=21405, reason=missing-permissions)",
+            description,
+        )
+        assertFalse(description.contains("1234567890"))
+    }
+
+    @Test
+    fun toSafeLogDescription_otherThrowable_usesOnlyTypeName() {
+        val description =
+            IllegalStateException("token=secret NIP 1234567890").toSafeLogDescription()
+
+        assertEquals("IllegalStateException", description)
     }
 }

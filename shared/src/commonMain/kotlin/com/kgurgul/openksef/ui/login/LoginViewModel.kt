@@ -16,10 +16,13 @@
 
 package com.kgurgul.openksef.ui.login
 
+// Zmodyfikowano na potrzeby KSeF Buddy (2026). Zob. NOTICE.
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kgurgul.openksef.common.KsefLogger
 import com.kgurgul.openksef.common.UiText
+import com.kgurgul.openksef.common.toSafeLogDescription
 import com.kgurgul.openksef.common.toUiText
 import com.kgurgul.openksef.domain.biometric.BiometricPromptText
 import com.kgurgul.openksef.domain.biometric.BiometricResult
@@ -217,7 +220,7 @@ class LoginViewModel(
                     eventChannel.send(LoginEvent.LoginSuccess)
                 }
                 .onFailure { e ->
-                    KsefLogger.e(e) { "Login failed" }
+                    KsefLogger.e { "Login failed: ${e.toSafeLogDescription()}" }
                     _uiState.update {
                         it.copy(
                             isLoading = false,
