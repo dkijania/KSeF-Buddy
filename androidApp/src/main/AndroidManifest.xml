@@ -1,10 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Zmodyfikowano na potrzeby KSeF Buddy (2026). Zob. NOTICE. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- KSeF Buddy: lokalne przypomnienia o terminach płatności (Android 13+ pyta o zgodę). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!--
+        Przypomnienia w tle działają na WorkManager bez usługi pierwszoplanowej i bez dokładnych
+        alarmów. Biblioteka dokłada to uprawnienie dla zadań pierwszoplanowych, których nie używamy.
+    -->
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE"
+        tools:node="remove" />
 
     <application
         android:name=".buddy.BuddyApplication"

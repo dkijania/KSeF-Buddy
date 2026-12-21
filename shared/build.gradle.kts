@@ -49,6 +49,7 @@ kotlin {
             implementation(libs.androidx.activity.compose)
             implementation(libs.tink.android)
             implementation(libs.androidx.room.sqlite.wrapper)
+            implementation(libs.androidx.work.runtime)
         }
         commonMain.dependencies {
             implementation(libs.compose.runtime)

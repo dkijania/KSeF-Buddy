@@ -25,6 +25,7 @@ import com.kgurgul.openksef.buddy.domain.BuddyInvoiceKind
 import com.kgurgul.openksef.buddy.domain.BuddyNotifier
 import com.kgurgul.openksef.buddy.domain.BuddyReminder
 import com.kgurgul.openksef.buddy.domain.DocumentPayment
+import com.kgurgul.openksef.buddy.domain.DueReminder
 import com.kgurgul.openksef.buddy.domain.InvoiceAssessment
 import com.kgurgul.openksef.domain.money.Money
 import kotlin.time.Clock
@@ -87,6 +88,29 @@ class FakeBuddyNotifier(var allowed: Boolean = true) : BuddyNotifier {
     override fun showReminder(reminder: BuddyReminder, assessment: InvoiceAssessment): Boolean {
         if (!allowed) return false
         shown += reminder
+        return true
+    }
+
+    /** Każde zbiorcze powiadomienie jako lista przypomnień. */
+    val summaries = mutableListOf<List<BuddyReminder>>()
+    val newInvoices = mutableListOf<Int>()
+    var syncProblems = 0
+
+    override fun showSummary(items: List<DueReminder>): Boolean {
+        if (!allowed) return false
+        summaries += items.map { it.reminder }
+        return true
+    }
+
+    override fun showNewInvoices(count: Int): Boolean {
+        if (!allowed) return false
+        newInvoices += count
+        return true
+    }
+
+    override fun showSyncProblem(): Boolean {
+        if (!allowed) return false
+        syncProblems++
         return true
     }
 

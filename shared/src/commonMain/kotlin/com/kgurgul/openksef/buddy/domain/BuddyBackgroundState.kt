@@ -1,0 +1,128 @@
+/*
+ * Copyright 2026 dkijania (KSeF Buddy)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.kgurgul.openksef.buddy.domain
+
+import kotlin.time.Duration
+import kotlin.time.Instant
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.datetime.LocalDate
+
+/**
+ * Rejestr wysłanych powiadomień. Klucz zdarzenia zawiera tylko losowy identyfikator techniczny
+ * faktury i dzień albo godzinę, bez danych dokumentu.
+ */
+interface BuddyNotificationLog {
+    /** Które z [keys] zostały już doręczone. */
+    suspend fun delivered(keys: Collection<String>): Set<String>
+
+    suspend fun markDelivered(keys: Collection<String>, day: LocalDate)
+
+    /** Usuwa wpisy starsze niż [before]; nie są już potrzebne do deduplikacji. */
+    suspend fun prune(before: LocalDate)
+
+    suspend fun clear()
+}
+
+class InMemoryBuddyNotificationLog : BuddyNotificationLog {
+    private val entries = MutableStateFlow<Map<String, LocalDate>>(emptyMap())
+
+    val keys: Set<String>
+        get() = entries.value.keys
+
+    override suspend fun delivered(keys: Collection<String>): Set<String> =
+        keys.filterTo(mutableSetOf()) { it in entries.value }
+
+    override suspend fun markDelivered(keys: Collection<String>, day: LocalDate) {
+        entries.update { current -> current + keys.associateWith { day } }
+    }
+
+    override suspend fun prune(before: LocalDate) {
+        entries.update { current -> current.filterValues { it >= before } }
+    }
+
+    override suspend fun clear() {
+        entries.value = emptyMap()
+    }
+}
+
+/**
+ * Stan odświeżania danych.
+ *
+ * @property firstImportDone pierwszy import się udał; później nowe dokumenty dają powiadomienie
+ */
+data class BuddySyncState(
+    val lastAttemptAt: Instant? = null,
+    val lastSuccessAt: Instant? = null,
+    val lastFailureAt: Instant? = null,
+    val firstImportDone: Boolean = false,
+)
+
+interface BuddySyncStateStore {
+    val state: StateFlow<BuddySyncState>
+
+    suspend fun current(): BuddySyncState = state.value
+
+    suspend fun update(transform: (BuddySyncState) -> BuddySyncState)
+
+    suspend fun clear()
+}
+
+class InMemoryBuddySyncStateStore(initial: BuddySyncState = BuddySyncState()) :
+    BuddySyncStateStore {
+    private val _state = MutableStateFlow(initial)
+    override val state: StateFlow<BuddySyncState> = _state
+
+    override suspend fun update(transform: (BuddySyncState) -> BuddySyncState) {
+        _state.update(transform)
+    }
+
+    override suspend fun clear() {
+        _state.value = BuddySyncState()
+    }
+}
+
+/**
+ * Planowanie pracy w tle. Android używa WorkManager: system może opóźnić zadanie (oszczędzanie
+ * baterii, Doze), więc nie obiecujemy doręczenia o konkretnej minucie.
+ */
+interface BuddyBackgroundScheduler {
+    /** Rejestruje idempotentnie okresowe zadania: synchronizację i sprawdzanie przypomnień. */
+    fun ensurePeriodicWork()
+
+    /** Planuje jednorazowe sprawdzenie przypomnień za [delay]; zastępuje poprzednie. */
+    fun scheduleReminderCheck(delay: Duration)
+
+    /** Usuwa zaplanowane jednorazowe sprawdzenie (nic nie czeka). */
+    fun cancelReminderCheck()
+
+    /** Zatrzymuje całą pracę w tle Buddy'ego. */
+    fun cancelAll()
+}
+
+object NoOpBuddyBackgroundScheduler : BuddyBackgroundScheduler {
+    override fun ensurePeriodicWork() = Unit
+
+    override fun scheduleReminderCheck(delay: Duration) = Unit
+
+    override fun cancelReminderCheck() = Unit
+
+    override fun cancelAll() = Unit
+}
+
+expect fun defaultBuddyBackgroundScheduler(): BuddyBackgroundScheduler

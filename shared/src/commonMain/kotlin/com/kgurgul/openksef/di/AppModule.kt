@@ -22,18 +22,29 @@ import com.kgurgul.openksef.buddy.data.BuddyCipher
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceStore
 import com.kgurgul.openksef.buddy.data.RoomBuddyInvoiceStore
+import com.kgurgul.openksef.buddy.data.RoomBuddyNotificationLog
+import com.kgurgul.openksef.buddy.data.RoomBuddySyncStateStore
 import com.kgurgul.openksef.buddy.data.RoomReminderSettingsStore
 import com.kgurgul.openksef.buddy.data.defaultBuddyCipher
+import com.kgurgul.openksef.buddy.domain.BackgroundSyncInteractor
+import com.kgurgul.openksef.buddy.domain.BuddyBackgroundScheduler
 import com.kgurgul.openksef.buddy.domain.BuddyCalendar
+import com.kgurgul.openksef.buddy.domain.BuddyNotificationLog
 import com.kgurgul.openksef.buddy.domain.BuddyNotifier
+import com.kgurgul.openksef.buddy.domain.BuddyReminderCoordinator
+import com.kgurgul.openksef.buddy.domain.BuddySyncStateStore
 import com.kgurgul.openksef.buddy.domain.CheckInvoiceReminderInteractor
 import com.kgurgul.openksef.buddy.domain.DeleteBuddyDataInteractor
+import com.kgurgul.openksef.buddy.domain.DeliverDueRemindersInteractor
+import com.kgurgul.openksef.buddy.domain.DueReminderFinder
 import com.kgurgul.openksef.buddy.domain.ImportBuddyInvoicesInteractor
 import com.kgurgul.openksef.buddy.domain.ObserveBuddyInvoicesInteractor
 import com.kgurgul.openksef.buddy.domain.PaymentClassifier
 import com.kgurgul.openksef.buddy.domain.ReminderPlanner
 import com.kgurgul.openksef.buddy.domain.ReminderSettingsStore
+import com.kgurgul.openksef.buddy.domain.RescheduleRemindersInteractor
 import com.kgurgul.openksef.buddy.domain.UpdateInvoiceDecisionInteractor
+import com.kgurgul.openksef.buddy.domain.defaultBuddyBackgroundScheduler
 import com.kgurgul.openksef.buddy.domain.defaultBuddyNotifier
 import com.kgurgul.openksef.buddy.ui.BuddyDeepLinks
 import com.kgurgul.openksef.buddy.ui.detail.BuddyDetailViewModel
@@ -92,6 +103,7 @@ import com.kgurgul.openksef.ui.sendinvoice.SendInvoiceViewModel
 import com.kgurgul.openksef.ui.settings.SellerConfigViewModel
 import com.kgurgul.openksef.ui.settings.SettingsViewModel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.serialization.json.Json
 import org.koin.core.module.dsl.factoryOf
@@ -184,6 +196,24 @@ val appModule = module {
     single<ReminderSettingsStore> {
         RoomReminderSettingsStore(get(), get(), get(), CoroutineScope(SupervisorJob()))
     }
+    single<BuddyNotificationLog> { RoomBuddyNotificationLog(get(), get(), get()) }
+    single<BuddySyncStateStore> {
+        RoomBuddySyncStateStore(get(), get(), get(), CoroutineScope(SupervisorJob()))
+    }
+    single<BuddyBackgroundScheduler> { defaultBuddyBackgroundScheduler() }
+    factoryOf(::DueReminderFinder)
+    factoryOf(::DeliverDueRemindersInteractor)
+    factoryOf(::RescheduleRemindersInteractor)
+    factoryOf(::BackgroundSyncInteractor)
+    single {
+        BuddyReminderCoordinator(
+            get(),
+            get(),
+            get(),
+            get(),
+            CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        )
+    }
     single<BuddyNotifier> { defaultBuddyNotifier() }
     single { BuddyDeepLinks() }
     factoryOf(::ObserveBuddyInvoicesInteractor)
@@ -191,7 +221,9 @@ val appModule = module {
     factoryOf(::DeleteBuddyDataInteractor)
     factoryOf(::UpdateInvoiceDecisionInteractor)
     factoryOf(::CheckInvoiceReminderInteractor)
-    viewModel { BuddyListViewModel(get(), get(), get(), get(), get(), getOrNull()) }
+    viewModel {
+        BuddyListViewModel(get(), get(), get(), get(), get(), get(), get(), getOrNull())
+    }
     viewModel { params ->
         BuddyDetailViewModel(params.get(), get(), get(), get(), get(), get(), get(), getOrNull())
     }

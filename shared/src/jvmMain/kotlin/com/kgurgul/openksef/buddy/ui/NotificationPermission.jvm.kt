@@ -27,3 +27,5 @@ actual fun rememberNotificationPermissionRequester(
     val currentOnResult = rememberUpdatedState(onResult)
     return { currentOnResult.value(false) }
 }
+
+@Composable actual fun rememberOpenNotificationSettings(): () -> Unit = {}

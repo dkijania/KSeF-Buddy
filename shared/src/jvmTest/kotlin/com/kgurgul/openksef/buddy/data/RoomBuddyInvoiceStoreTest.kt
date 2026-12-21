@@ -251,4 +251,43 @@ class RoomBuddyInvoiceStoreTest {
             settingsStore(reopened, BuddyProfile(BuddyEnvironment.TEST, "1")).current(),
         )
     }
+
+    @Test
+    fun `notification log and sync state persist per profile and are deleted with data`(): Unit =
+        runBlocking {
+            val db = openDatabase()
+            val cipher = JvmBuddyCipher(keysDir)
+            val log = RoomBuddyNotificationLog(db.buddyDao(), cipher, BuddyProfile.DEMO)
+            val otherLog =
+                RoomBuddyNotificationLog(
+                    db.buddyDao(),
+                    cipher,
+                    BuddyProfile(BuddyEnvironment.TEST, "1"),
+                )
+            log.markDelivered(listOf("auto|a|2026-12-20", "auto|a|2026-12-21"), TODAY)
+            log.markDelivered(listOf("old"), TODAY.plusDays(-30))
+            val sync =
+                RoomBuddySyncStateStore(
+                    db.buddyDao(),
+                    cipher,
+                    BuddyProfile.DEMO,
+                    CoroutineScope(SupervisorJob()).also { scopes += it },
+                )
+            sync.update { it.copy(lastSuccessAt = paidAt, firstImportDone = true) }
+
+            assertEquals(
+                setOf("auto|a|2026-12-21", "old"),
+                log.delivered(listOf("auto|a|2026-12-21", "old", "missing")),
+            )
+            assertTrue(otherLog.delivered(listOf("old")).isEmpty())
+            log.prune(TODAY.plusDays(-14))
+            assertTrue(log.delivered(listOf("old")).isEmpty())
+            assertEquals(paidAt, sync.current().lastSuccessAt)
+            assertTrue(sync.current().firstImportDone)
+
+            store(db).deleteProfileData()
+
+            assertTrue(log.delivered(listOf("auto|a|2026-12-21")).isEmpty())
+            assertEquals(com.kgurgul.openksef.buddy.domain.BuddySyncState(), sync.current())
+        }
 }

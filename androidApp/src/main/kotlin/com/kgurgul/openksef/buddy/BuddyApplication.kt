@@ -17,11 +17,13 @@
 package com.kgurgul.openksef.buddy
 
 import android.app.Application
+import com.kgurgul.openksef.buddy.background.BuddyBackgroundStarter
 import com.kgurgul.openksef.buddy.variant.buddyVariantModule
 import com.kgurgul.openksef.data.di.androidModule
 import com.kgurgul.openksef.di.appModule
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
+import org.koin.mp.KoinPlatform
 
 /**
  * Uruchamia DI raz na proces. Wcześniej Koin startował w `MainActivity.onCreate`, więc nowa
@@ -34,5 +36,7 @@ class BuddyApplication : Application() {
             androidContext(this@BuddyApplication)
             modules(appModule, androidModule, buddyVariantModule)
         }
+        // Przypomnienia w tle: zadania WorkManager i przeplanowanie po każdej zmianie danych.
+        BuddyBackgroundStarter.start(KoinPlatform.getKoin())
     }
 }

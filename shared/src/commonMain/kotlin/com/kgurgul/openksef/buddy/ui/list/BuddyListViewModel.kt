@@ -21,8 +21,11 @@ import androidx.lifecycle.viewModelScope
 import com.kgurgul.openksef.buddy.data.BuddyDebugActions
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
 import com.kgurgul.openksef.buddy.data.BuddyStorageUnavailableException
+import com.kgurgul.openksef.buddy.domain.BuddyBackgroundPolicy
 import com.kgurgul.openksef.buddy.domain.BuddyCalendar
+import com.kgurgul.openksef.buddy.domain.BuddyNotifier
 import com.kgurgul.openksef.buddy.domain.BuddySection
+import com.kgurgul.openksef.buddy.domain.BuddySyncStateStore
 import com.kgurgul.openksef.buddy.domain.CalendarBuilder
 import com.kgurgul.openksef.buddy.domain.CalendarModel
 import com.kgurgul.openksef.buddy.domain.CalendarRange
@@ -33,6 +36,7 @@ import com.kgurgul.openksef.buddy.domain.ObserveBuddyInvoicesInteractor
 import com.kgurgul.openksef.common.UiText
 import com.kgurgul.openksef.domain.invoke
 import com.kgurgul.openksef.domain.observe
+import kotlin.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -83,6 +87,9 @@ data class BuddyCalendarUi(
  * @property storageUnavailable zapisanych danych nie da się odczytać (np. utracony klucz); dane nie
  *   zostały usunięte, a użytkownik decyduje, czy ponowić próbę, czy je usunąć
  * @property showDeleteConfirmation widoczne pytanie o usunięcie danych z telefonu
+ * @property lastRefreshAt ostatnie udane odświeżenie (także w tle); null, gdy jeszcze nie było
+ * @property isDataStale od dawna brak udanego odświeżenia; Android mógł wstrzymać pracę w tle
+ * @property notificationsAllowed system pozwala pokazać przypomnienia
  */
 data class BuddyListUiState(
     val sections: List<BuddySectionUi> =
@@ -95,6 +102,9 @@ data class BuddyListUiState(
     val calendar: BuddyCalendarUi? = null,
     val storageUnavailable: Boolean = false,
     val showDeleteConfirmation: Boolean = false,
+    val lastRefreshAt: Instant? = null,
+    val isDataStale: Boolean = false,
+    val notificationsAllowed: Boolean = true,
 )
 
 sealed interface BuddyListEvent {
@@ -113,10 +123,18 @@ class BuddyListViewModel(
     observeBuddyInvoicesInteractor: ObserveBuddyInvoicesInteractor,
     private val importBuddyInvoicesInteractor: ImportBuddyInvoicesInteractor,
     private val deleteBuddyDataInteractor: DeleteBuddyDataInteractor,
+    syncStateStore: BuddySyncStateStore,
+    private val notifier: BuddyNotifier,
     source: BuddyInvoiceSource,
     private val calendar: BuddyCalendar,
     private val debugActions: BuddyDebugActions?,
 ) : ViewModel() {
+
+    /** Drobne przełączniki ekranu zebrane razem. */
+    private data class Flags(
+        val showDeleteConfirmation: Boolean = false,
+        val notificationsAllowed: Boolean = true,
+    )
 
     /** Wybór widoku; [anchor] null oznacza okres z dzisiejszym dniem. */
     private data class ViewSelection(
@@ -129,7 +147,8 @@ class BuddyListViewModel(
 
     private val isImporting = MutableStateFlow(false)
     private val selection = MutableStateFlow(ViewSelection())
-    private val showDeleteConfirmation = MutableStateFlow(false)
+    private val flags =
+        MutableStateFlow(Flags(notificationsAllowed = notifier.canPostNotifications()))
     private val readAttempt = MutableStateFlow(0)
 
     private val storeRead: Flow<StoreRead> = readAttempt.flatMapLatest {
@@ -144,11 +163,12 @@ class BuddyListViewModel(
         BuddyListUiState(isSampleData = source.isSampleData, hasDebugActions = debugActions != null)
 
     val uiState: StateFlow<BuddyListUiState> =
-        combine(storeRead, isImporting, selection, showDeleteConfirmation) {
+        combine(storeRead, isImporting, selection, flags, syncStateStore.state) {
                 read,
                 importing,
                 selection,
-                deleteDialog ->
+                flags,
+                sync ->
                 val assessments = (read as? StoreRead.Data)?.assessments ?: emptyList()
                 staticState.copy(
                     sections =
@@ -165,7 +185,10 @@ class BuddyListViewModel(
                             null
                         },
                     storageUnavailable = read is StoreRead.Unavailable,
-                    showDeleteConfirmation = deleteDialog,
+                    showDeleteConfirmation = flags.showDeleteConfirmation,
+                    lastRefreshAt = sync.lastSuccessAt,
+                    isDataStale = isStale(sync.lastSuccessAt, sync.lastAttemptAt),
+                    notificationsAllowed = flags.notificationsAllowed,
                 )
             }
             .stateIn(
@@ -256,15 +279,27 @@ class BuddyListViewModel(
     }
 
     fun onDeleteDataClick() {
-        showDeleteConfirmation.value = true
+        flags.update { it.copy(showDeleteConfirmation = true) }
     }
 
     fun onDeleteDataDismiss() {
-        showDeleteConfirmation.value = false
+        flags.update { it.copy(showDeleteConfirmation = false) }
+    }
+
+    /** Po powrocie na ekran i po odpowiedzi na prośbę o zgodę: sprawdź, czy alerty dotrą. */
+    fun onNotificationStatusCheck() {
+        flags.update { it.copy(notificationsAllowed = notifier.canPostNotifications()) }
+    }
+
+    /** Dane bez udanego odświeżenia od dawna; przed pierwszą próbą nie straszymy. */
+    private fun isStale(lastSuccess: Instant?, lastAttempt: Instant?): Boolean {
+        if (lastAttempt == null && lastSuccess == null) return false
+        val reference = lastSuccess ?: return true
+        return calendar.now() - reference > BuddyBackgroundPolicy.STALE_AFTER
     }
 
     fun onDeleteDataConfirm() {
-        showDeleteConfirmation.value = false
+        flags.update { it.copy(showDeleteConfirmation = false) }
         viewModelScope.launch {
             val message =
                 deleteBuddyDataInteractor(Unit)

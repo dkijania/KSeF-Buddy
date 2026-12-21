@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -52,7 +53,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kgurgul.openksef.buddy.domain.BuddyCalendar
 import com.kgurgul.openksef.buddy.domain.BuddySection
 import com.kgurgul.openksef.buddy.domain.CalendarRange
 import com.kgurgul.openksef.buddy.domain.InvoiceAssessment
@@ -62,18 +65,28 @@ import com.kgurgul.openksef.buddy.ui.dueLabelText
 import com.kgurgul.openksef.buddy.ui.formatAmount
 import com.kgurgul.openksef.buddy.ui.formatDate
 import com.kgurgul.openksef.buddy.ui.formatDateTime
+import com.kgurgul.openksef.buddy.ui.rememberNotificationPermissionRequester
+import com.kgurgul.openksef.buddy.ui.rememberOpenNotificationSettings
 import com.kgurgul.openksef.buddy.ui.resolve
 import com.kgurgul.openksef.buddy.ui.sectionColor
 import com.kgurgul.openksef.buddy.ui.sectionTitle
 import com.kgurgul.openksef.buddy.ui.statusText
 import com.kgurgul.openksef.common.ObserveAsEvents
 import com.kgurgul.openksef.ui.components.PrimaryTopAppBar
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.toLocalDateTime
 import openksef.shared.generated.resources.Res
 import openksef.shared.generated.resources.buddy_action_delete_data
+import openksef.shared.generated.resources.buddy_action_enable_notifications
 import openksef.shared.generated.resources.buddy_action_reminder_settings
 import openksef.shared.generated.resources.buddy_action_repeat_import
 import openksef.shared.generated.resources.buddy_action_simulate_invoice
+import openksef.shared.generated.resources.buddy_data_stale
+import openksef.shared.generated.resources.buddy_last_refresh
+import openksef.shared.generated.resources.buddy_last_refresh_never
+import openksef.shared.generated.resources.buddy_notifications_off_body
+import openksef.shared.generated.resources.buddy_notifications_off_title
 import openksef.shared.generated.resources.buddy_row_due
 import openksef.shared.generated.resources.buddy_row_no_due
 import openksef.shared.generated.resources.buddy_row_reminder
@@ -104,6 +117,15 @@ fun BuddyListScreen(
         }
     }
 
+    LifecycleResumeEffect(Unit) {
+        viewModel.onNotificationStatusCheck()
+        onPauseOrDispose {}
+    }
+    val openNotificationSettings = rememberOpenNotificationSettings()
+    val requestNotifications = rememberNotificationPermissionRequester { granted ->
+        if (granted) viewModel.onNotificationStatusCheck() else openNotificationSettings()
+    }
+
     BuddyListScreen(
         uiState = uiState,
         snackbarHostState = snackbarHostState,
@@ -123,6 +145,7 @@ fun BuddyListScreen(
                 onDeleteDataClick = viewModel::onDeleteDataClick,
                 onDeleteDataConfirm = viewModel::onDeleteDataConfirm,
                 onDeleteDataDismiss = viewModel::onDeleteDataDismiss,
+                onEnableNotificationsClick = requestNotifications,
             ),
     )
 }
@@ -143,6 +166,7 @@ data class BuddyListActions(
     val onDeleteDataClick: () -> Unit = {},
     val onDeleteDataConfirm: () -> Unit = {},
     val onDeleteDataDismiss: () -> Unit = {},
+    val onEnableNotificationsClick: () -> Unit = {},
 )
 
 @Composable
@@ -193,6 +217,14 @@ fun BuddyListScreen(
                         }
                     }
                 }
+            }
+            if (!uiState.notificationsAllowed) {
+                item(key = "notifications-off") {
+                    NotificationsOffCard(onEnableClick = actions.onEnableNotificationsClick)
+                }
+            }
+            item(key = "refresh-state") {
+                RefreshState(lastRefreshAt = uiState.lastRefreshAt, isStale = uiState.isDataStale)
             }
             item(key = "view-mode") {
                 ViewModeSwitch(selected = uiState.viewMode, onChange = actions.onViewModeChange)
@@ -293,6 +325,58 @@ private fun ViewModeSwitch(selected: BuddyViewMode, onChange: (BuddyViewMode) ->
                         )
                     )
                 },
+            )
+        }
+    }
+}
+
+@Composable
+private fun NotificationsOffCard(onEnableClick: () -> Unit) {
+    Card(
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+    ) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Text(
+                text = stringResource(Res.string.buddy_notifications_off_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = stringResource(Res.string.buddy_notifications_off_body),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Button(onClick = onEnableClick, modifier = Modifier.padding(top = 8.dp)) {
+                Text(stringResource(Res.string.buddy_action_enable_notifications))
+            }
+        }
+    }
+}
+
+@Composable
+private fun RefreshState(lastRefreshAt: Instant?, isStale: Boolean) {
+    Column {
+        Text(
+            text =
+                if (lastRefreshAt == null) {
+                    stringResource(Res.string.buddy_last_refresh_never)
+                } else {
+                    stringResource(
+                        Res.string.buddy_last_refresh,
+                        formatDateTime(lastRefreshAt.toLocalDateTime(BuddyCalendar.WARSAW)),
+                    )
+                },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (isStale) {
+            Text(
+                text = stringResource(Res.string.buddy_data_stale),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
             )
         }
     }

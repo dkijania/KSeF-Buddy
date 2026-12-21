@@ -28,7 +28,9 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.kgurgul.openksef.buddy.data.db.BuddyDao
 import com.kgurgul.openksef.buddy.data.db.BuddyDecisionEntity
 import com.kgurgul.openksef.buddy.data.db.BuddyInvoiceEntity
+import com.kgurgul.openksef.buddy.data.db.BuddyNotificationEventEntity
 import com.kgurgul.openksef.buddy.data.db.BuddyReminderSettingsEntity
+import com.kgurgul.openksef.buddy.data.db.BuddySyncStateEntity
 import kotlinx.coroutines.Dispatchers
 
 const val DATABASE_FILE_NAME = "openksef.db"
@@ -41,11 +43,19 @@ const val DATABASE_FILE_NAME = "openksef.db"
             BuddyInvoiceEntity::class,
             BuddyDecisionEntity::class,
             BuddyReminderSettingsEntity::class,
+            BuddyNotificationEventEntity::class,
+            BuddySyncStateEntity::class,
         ],
-    version = 3,
+    version = 4,
     // 1 -> 2: seller bank account and EU buyer identification of templates.
     // 2 -> 3: KSeF Buddy tables (only adds tables; no destructive migration).
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    // 3 -> 4: KSeF Buddy notification log and sync state (only adds tables).
+    autoMigrations =
+        [
+            AutoMigration(from = 1, to = 2),
+            AutoMigration(from = 2, to = 3),
+            AutoMigration(from = 3, to = 4),
+        ],
 )
 @TypeConverters(InvoiceTemplateItemConverter::class)
 @ConstructedBy(AppDatabaseConstructor::class)

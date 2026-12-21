@@ -34,4 +34,17 @@ class BuddyDeepLinks {
     fun consume(localId: String) {
         _pendingInvoice.compareAndSet(localId, null)
     }
+
+    private val _pendingList = MutableStateFlow(false)
+
+    /** Prośba o otwarcie listy faktur (powiadomienie zbiorcze). */
+    val pendingList: StateFlow<Boolean> = _pendingList
+
+    fun openList() {
+        _pendingList.value = true
+    }
+
+    fun consumeList() {
+        _pendingList.value = false
+    }
 }

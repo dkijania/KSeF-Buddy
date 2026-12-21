@@ -31,7 +31,7 @@ import kotlin.test.assertEquals
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
-/** Migracja 2 -> 3 dodaje tabele Buddy'ego i zostawia dane upstreamu (bez destrukcji). */
+/** Migracje 2 -> 3 -> 4 dodają tabele Buddy'ego i zostawiają dane upstreamu (bez destrukcji). */
 class BuddyDatabaseMigrationTest {
 
     private val dir: File = Files.createTempDirectory("buddy-migration").toFile()
@@ -51,7 +51,7 @@ class BuddyDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration 2 to 3 keeps existing data and adds buddy tables`() {
+    fun `migrations 2 to 4 keep existing data and add buddy tables`() {
         helper.createDatabase(2).apply {
             execSQL(
                 "INSERT INTO seller_config (id, name, address, bankAccount, bankSwift, bankName) " +
@@ -60,7 +60,7 @@ class BuddyDatabaseMigrationTest {
             close()
         }
 
-        helper.runMigrationsAndValidate(3).close()
+        helper.runMigrationsAndValidate(4).close()
 
         val db = getRoomDatabase(Room.databaseBuilder<AppDatabase>(name = dbFile.absolutePath))
         try {

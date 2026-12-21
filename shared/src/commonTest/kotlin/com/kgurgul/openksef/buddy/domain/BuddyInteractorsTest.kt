@@ -45,7 +45,14 @@ class BuddyInteractorsTest {
     private val calendar = calendarAt()
     private val source = FakeBuddySource(listOf(testInvoice(1, dueDates = listOf(TODAY))))
 
-    private val import = ImportBuddyInvoicesInteractor(dispatchers, source, store)
+    private val import =
+        ImportBuddyInvoicesInteractor(
+            dispatchers,
+            source,
+            store,
+            InMemoryBuddySyncStateStore(),
+            calendar,
+        )
     private val settingsStore = InMemoryReminderSettingsStore()
     private val update = UpdateInvoiceDecisionInteractor(dispatchers, store, notifier, calendar)
     private val check =

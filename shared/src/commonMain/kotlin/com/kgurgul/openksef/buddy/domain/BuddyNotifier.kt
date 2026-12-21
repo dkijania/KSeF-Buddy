@@ -16,6 +16,9 @@
 
 package com.kgurgul.openksef.buddy.domain
 
+/** Przypomnienie, które właśnie przypada, razem z oceną faktury. */
+data class DueReminder(val reminder: BuddyReminder, val assessment: InvoiceAssessment)
+
 /** Lokalne powiadomienia Buddy'ego. Na platformach bez wsparcia wszystkie operacje są pustymi. */
 interface BuddyNotifier {
     /** True, gdy system pozwala aplikacji pokazywać powiadomienia (zgoda i włączony kanał). */
@@ -26,6 +29,18 @@ interface BuddyNotifier {
      * przypomnienie nie jest traktowane jako doręczone.
      */
     fun showReminder(reminder: BuddyReminder, assessment: InvoiceAssessment): Boolean
+
+    /**
+     * Jedno zbiorcze powiadomienie dla kilku faktur naraz; kliknięcie otwiera listę. Zwraca false,
+     * gdy system nie pozwala go pokazać.
+     */
+    fun showSummary(items: List<DueReminder>): Boolean
+
+    /** Kanał „Nowe faktury”: [count] nowych dokumentów po synchronizacji w tle. */
+    fun showNewInvoices(count: Int): Boolean
+
+    /** Kanał „Problemy z połączeniem”: dane dawno nieodświeżone. */
+    fun showSyncProblem(): Boolean
 
     /** Usuwa aktywne powiadomienie faktury, np. po oznaczeniu zapłaty. */
     fun cancel(localId: String)
@@ -40,6 +55,12 @@ object NoOpBuddyNotifier : BuddyNotifier {
 
     override fun showReminder(reminder: BuddyReminder, assessment: InvoiceAssessment): Boolean =
         false
+
+    override fun showSummary(items: List<DueReminder>): Boolean = false
+
+    override fun showNewInvoices(count: Int): Boolean = false
+
+    override fun showSyncProblem(): Boolean = false
 
     override fun cancel(localId: String) = Unit
 

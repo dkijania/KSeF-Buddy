@@ -21,4 +21,24 @@
     <string name="buddy_notification_check_document">Sprawdź dokument</string>
     <string name="buddy_notification_text">%1$s · %2$s · brak potwierdzenia zapłaty</string>
     <string name="buddy_notification_text_check">%1$s · %2$s</string>
+    <string name="buddy_channel_new_invoices">Nowe faktury</string>
+    <string name="buddy_channel_new_invoices_description">Nowe faktury zakupowe po odświeżeniu w tle</string>
+    <string name="buddy_channel_sync_problems">Problemy z połączeniem</string>
+    <string name="buddy_channel_sync_problems_description">Informacja, gdy faktur dawno nie udało się odświeżyć</string>
+    <plurals name="buddy_notification_summary_title">
+        <item quantity="one">%d faktura wymaga uwagi</item>
+        <item quantity="few">%d faktury wymagają uwagi</item>
+        <item quantity="many">%d faktur wymaga uwagi</item>
+        <item quantity="other">%d faktury wymaga uwagi</item>
+    </plurals>
+    <string name="buddy_notification_summary_text">Otwórz listę, żeby zobaczyć terminy.</string>
+    <plurals name="buddy_notification_new_invoices">
+        <item quantity="one">%d nowa faktura</item>
+        <item quantity="few">%d nowe faktury</item>
+        <item quantity="many">%d nowych faktur</item>
+        <item quantity="other">%d nowej faktury</item>
+    </plurals>
+    <string name="buddy_notification_new_invoices_text">Otwórz listę, żeby sprawdzić terminy płatności.</string>
+    <string name="buddy_notification_sync_problem_title">Nie udało się odświeżyć faktur</string>
+    <string name="buddy_notification_sync_problem_text">Dane mogą być nieaktualne. Otwórz aplikację, żeby sprawdzić połączenie.</string>
 </resources>

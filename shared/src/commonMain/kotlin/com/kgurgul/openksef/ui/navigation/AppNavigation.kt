@@ -122,6 +122,15 @@ fun AppNavigation() {
         }
         buddyDeepLinks.consume(localId)
     }
+    val pendingBuddyList by buddyDeepLinks.pendingList.collectAsState()
+    LaunchedEffect(pendingBuddyList) {
+        if (!pendingBuddyList) return@LaunchedEffect
+        if (isBuddyAvailable) {
+            backStack.clear()
+            backStack.add(BuddyListKey)
+        }
+        buddyDeepLinks.consumeList()
+    }
 
     ObserveAsEvents(mainViewModel.events) { event ->
         when (event) {

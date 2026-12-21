@@ -29,6 +29,8 @@ import com.kgurgul.openksef.buddy.domain.CalendarRange
 import com.kgurgul.openksef.buddy.domain.CheckInvoiceReminderInteractor
 import com.kgurgul.openksef.buddy.domain.DeleteBuddyDataInteractor
 import com.kgurgul.openksef.buddy.domain.ImportBuddyInvoicesInteractor
+import com.kgurgul.openksef.buddy.domain.InMemoryBuddyNotificationLog
+import com.kgurgul.openksef.buddy.domain.InMemoryBuddySyncStateStore
 import com.kgurgul.openksef.buddy.domain.InMemoryReminderSettingsStore
 import com.kgurgul.openksef.buddy.domain.ObserveBuddyInvoicesInteractor
 import com.kgurgul.openksef.buddy.domain.OverdueRepeat
@@ -55,6 +57,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -96,6 +99,8 @@ class BuddyViewModelsTest {
     private val source = FakeBuddySource(sixCaseInvoices())
     private val settingsStore = InMemoryReminderSettingsStore()
     private val planner = ReminderPlanner()
+    private val syncState = InMemoryBuddySyncStateStore()
+    private val notificationLog = InMemoryBuddyNotificationLog()
 
     @BeforeTest
     fun setup() {
@@ -117,9 +122,18 @@ class BuddyViewModelsTest {
         BuddyListViewModel(
             observeBuddyInvoicesInteractor = observe(from),
             importBuddyInvoicesInteractor =
-                ImportBuddyInvoicesInteractor(dispatchers, source, from),
+                ImportBuddyInvoicesInteractor(dispatchers, source, from, syncState, calendar),
             deleteBuddyDataInteractor =
-                DeleteBuddyDataInteractor(dispatchers, from, settingsStore, notifier),
+                DeleteBuddyDataInteractor(
+                    dispatchers,
+                    from,
+                    settingsStore,
+                    notifier,
+                    notificationLog,
+                    syncState,
+                ),
+            syncStateStore = syncState,
+            notifier = notifier,
             source = source,
             calendar = calendar,
             debugActions = debugActions,
@@ -221,6 +235,32 @@ class BuddyViewModelsTest {
         assertTrue(store.decisions.value.isEmpty())
         assertEquals(ReminderSettings(), settingsStore.settings.value)
         assertEquals(1, notifier.cancelledAll)
+    }
+
+    @Test
+    fun list_notificationsBlocked_showsBannerUntilAllowed() = runTest {
+        notifier.allowed = false
+        val viewModel = listViewModel()
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        assertFalse(viewModel.uiState.first { !it.isLoading }.notificationsAllowed)
+
+        notifier.allowed = true
+        viewModel.onNotificationStatusCheck()
+
+        assertTrue(viewModel.uiState.value.notificationsAllowed)
+    }
+
+    @Test
+    fun list_showsLastRefreshAndWarnsWhenDataIsStale() = runTest {
+        val viewModel = listViewModel()
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        val fresh = viewModel.uiState.first { !it.isLoading && !it.isImporting }
+        assertEquals(calendar.now(), fresh.lastRefreshAt)
+        assertFalse(fresh.isDataStale)
+
+        syncState.update { it.copy(lastSuccessAt = calendar.now() - 25.hours) }
+
+        assertTrue(viewModel.uiState.first { it.isDataStale }.isDataStale)
     }
 
     @Test

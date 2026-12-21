@@ -35,6 +35,14 @@
     <string name="buddy_import_result">Import: nowe %1$d, już znane %2$d</string>
     <string name="buddy_import_failed">Nie udało się pobrać faktur. Lista pokazuje zapisane dane.</string>
 
+    <!-- Praca w tle (etap 5) -->
+    <string name="buddy_last_refresh">Ostatnie odświeżenie: %1$s</string>
+    <string name="buddy_last_refresh_never">Jeszcze nie odświeżono danych</string>
+    <string name="buddy_data_stale">Dane mogą być nieaktualne. Android mógł wstrzymać odświeżanie w tle (np. oszczędzanie baterii albo wymuszone zatrzymanie aplikacji).</string>
+    <string name="buddy_notifications_off_title">Powiadomienia są wyłączone</string>
+    <string name="buddy_notifications_off_body">Bez nich przypomnienia o terminach płatności nie dotrą. Włącz powiadomienia, a Buddy przypomni o fakturze przed terminem, w dniu terminu i po nim.</string>
+    <string name="buddy_action_enable_notifications">Włącz powiadomienia</string>
+
     <!-- Dane na telefonie (etap 3) -->
     <string name="buddy_storage_unavailable_title">Nie można odczytać zapisanych danych</string>
     <string name="buddy_storage_unavailable_body">Klucz szyfrujący dane na tym telefonie jest niedostępny, np. po zmianie blokady ekranu albo przeniesieniu aplikacji. Dane nie zostały usunięte ani zapisane jawnie. Spróbuj ponownie. Jeśli to nie pomoże, usuń dane z telefonu i pobierz faktury jeszcze raz.</string>
@@ -123,7 +131,7 @@
     <!-- Ustawienia przypomnień -->
     <string name="buddy_action_reminder_settings">Ustawienia przypomnień</string>
     <string name="buddy_settings_title">Przypomnienia</string>
-    <string name="buddy_settings_background_note">Ta wersja nie wysyła jeszcze przypomnień w tle. Plan poniżej pokazuje, kiedy będą się pojawiać.</string>
+    <string name="buddy_settings_background_note">Przypomnienia przychodzą w tle, także przy zamkniętej aplikacji. Android może je opóźnić, np. przy oszczędzaniu baterii, więc godzina jest przybliżona.</string>
     <string name="buddy_settings_enabled">Automatyczne przypomnienia</string>
     <string name="buddy_settings_enabled_hint">Liczone od terminu płatności z faktury. Twoje przypomnienia ustawione w fakturze działają zawsze.</string>
     <string name="buddy_settings_time">Godzina przypomnień</string>

@@ -52,6 +52,20 @@ class BuddyDecisionEntity(@PrimaryKey val invoiceId: String, val payload: ByteAr
 @Entity(tableName = "buddy_reminder_settings")
 class BuddyReminderSettingsEntity(@PrimaryKey val profileId: String, val json: String)
 
+/** Doręczone powiadomienie; klucz zawiera tylko losowy id faktury i dzień albo godzinę. */
+@Entity(tableName = "buddy_notification_event", primaryKeys = ["profileId", "eventKey"])
+class BuddyNotificationEventEntity(val profileId: String, val eventKey: String, val day: String)
+
+/** Stan odświeżania profilu: same znaczniki czasu, bez danych faktur. */
+@Entity(tableName = "buddy_sync_state")
+class BuddySyncStateEntity(
+    @PrimaryKey val profileId: String,
+    val lastAttemptAt: Long?,
+    val lastSuccessAt: Long?,
+    val lastFailureAt: Long?,
+    val firstImportDone: Boolean,
+)
+
 @Dao
 abstract class BuddyDao {
 
@@ -115,6 +129,35 @@ abstract class BuddyDao {
     @Query("DELETE FROM buddy_reminder_settings WHERE profileId = :profileId")
     abstract suspend fun deleteSettingsOfProfile(profileId: String)
 
+    @Query(
+        "SELECT eventKey FROM buddy_notification_event " +
+            "WHERE profileId = :profileId AND eventKey IN (:keys)"
+    )
+    abstract suspend fun deliveredEvents(profileId: String, keys: List<String>): List<String>
+
+    @Upsert abstract suspend fun upsertEvents(events: List<BuddyNotificationEventEntity>)
+
+    @Query("DELETE FROM buddy_notification_event WHERE profileId = :profileId AND day < :before")
+    abstract suspend fun pruneEvents(profileId: String, before: String)
+
+    @Query("DELETE FROM buddy_notification_event WHERE profileId = :profileId")
+    abstract suspend fun deleteEventsOfProfile(profileId: String)
+
+    @Query("SELECT * FROM buddy_sync_state WHERE profileId = :profileId")
+    abstract fun observeSyncState(profileId: String): Flow<BuddySyncStateEntity?>
+
+    @Query("SELECT * FROM buddy_sync_state WHERE profileId = :profileId")
+    abstract suspend fun syncState(profileId: String): BuddySyncStateEntity?
+
+    @Upsert abstract suspend fun upsertSyncState(state: BuddySyncStateEntity)
+
+    @Query("DELETE FROM buddy_sync_state WHERE profileId = :profileId")
+    abstract suspend fun deleteSyncStateOfProfile(profileId: String)
+
+    @Query("DELETE FROM buddy_notification_event") abstract suspend fun deleteAllEvents()
+
+    @Query("DELETE FROM buddy_sync_state") abstract suspend fun deleteAllSyncStates()
+
     @Query("DELETE FROM buddy_decision") abstract suspend fun deleteAllDecisions()
 
     @Query("DELETE FROM buddy_invoice") abstract suspend fun deleteAllInvoices()
@@ -127,13 +170,17 @@ abstract class BuddyDao {
         deleteAllDecisions()
         deleteAllInvoices()
         deleteAllSettings()
+        deleteAllEvents()
+        deleteAllSyncStates()
     }
 
-    /** Usuwa faktury profilu razem z ich decyzjami i ustawieniami. */
+    /** Usuwa wszystkie dane profilu: faktury, decyzje, ustawienia, powiadomienia, stan. */
     @Transaction
     open suspend fun deleteInvoiceData(profileId: String) {
         deleteDecisionsOfProfile(profileId)
         deleteInvoicesOfProfile(profileId)
         deleteSettingsOfProfile(profileId)
+        deleteEventsOfProfile(profileId)
+        deleteSyncStateOfProfile(profileId)
     }
 }

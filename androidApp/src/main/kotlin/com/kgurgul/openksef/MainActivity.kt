@@ -51,8 +51,13 @@ class MainActivity : ComponentActivity() {
         handleBuddyIntent(intent)
     }
 
-    /** Kliknięte powiadomienie Buddy'ego: otwórz szczegóły faktury o danym identyfikatorze. */
+    /** Kliknięte powiadomienie Buddy'ego: otwórz listę albo szczegóły faktury. */
     private fun handleBuddyIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(AndroidBuddyNotifier.EXTRA_OPEN_LIST, false) == true) {
+            intent.removeExtra(AndroidBuddyNotifier.EXTRA_OPEN_LIST)
+            buddyDeepLinks.openList()
+            return
+        }
         val localId = intent?.getStringExtra(AndroidBuddyNotifier.EXTRA_LOCAL_ID) ?: return
         intent.removeExtra(AndroidBuddyNotifier.EXTRA_LOCAL_ID)
         buddyDeepLinks.openInvoice(localId)
