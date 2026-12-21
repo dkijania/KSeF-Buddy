@@ -1,4 +1,4 @@
-import java.io.FileInputStream
+// Zmodyfikowano na potrzeby KSeF Buddy (2026). Zob. NOTICE.
 import java.util.Properties
 import kotlin.apply
 
@@ -37,18 +37,11 @@ android {
             keyPassword = debugSigningConfig.getProperty(AndroidSigningConfig.KEY_PASS)
             storePassword = debugSigningConfig.getProperty(AndroidSigningConfig.KEY_PASS)
         }
-        create("release") {
-            val releaseSigningConfig =
-                AndroidSigningConfig.getReleaseProperties(rootProject.rootDir)
-            storeFile = file(releaseSigningConfig.getProperty(AndroidSigningConfig.KEY_PATH))
-            keyAlias = releaseSigningConfig.getProperty(AndroidSigningConfig.KEY_ALIAS)
-            keyPassword = releaseSigningConfig.getProperty(AndroidSigningConfig.KEY_PASS)
-            storePassword = releaseSigningConfig.getProperty(AndroidSigningConfig.KEY_PASS)
-        }
     }
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            // KSeF Buddy: release powstaje bez podpisu (app-release-unsigned.apk). Właściciel
+            // podpisuje APK lokalnie, poza buildem; Gradle nie czyta żadnych danych klucza release.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -96,34 +89,4 @@ object AndroidSigningConfig {
             setProperty(KEY_ALIAS, "androiddebugkey")
             setProperty(KEY_PASS, "android")
         }
-
-    fun getReleaseProperties(rootDir: File): Properties {
-        val releaseProperties = Properties()
-        try {
-            releaseProperties.load(FileInputStream(File(rootDir, "local.properties")))
-        } catch (_: Exception) {
-            println("Cannot load local.properties")
-        }
-        return if (
-            releaseProperties.getProperty(KEY_PATH, "").isNotEmpty() &&
-            releaseProperties.getProperty(KEY_PASS, "").isNotEmpty() &&
-            releaseProperties.getProperty(KEY_ALIAS, "").isNotEmpty()
-        ) {
-            println("Using local.properties for signing")
-            releaseProperties
-        } else if (
-            !System.getenv(KEY_PATH).isNullOrEmpty() &&
-            !System.getenv(KEY_PASS).isNullOrEmpty() &&
-            !System.getenv(KEY_ALIAS).isNullOrEmpty()
-        ) {
-            println("Using system env variables for signing")
-            releaseProperties[KEY_PATH] = System.getenv(KEY_PATH)
-            releaseProperties[KEY_PASS] = System.getenv(KEY_PASS)
-            releaseProperties[KEY_ALIAS] = System.getenv(KEY_ALIAS)
-            releaseProperties
-        } else {
-            println("!!!Warning: release keystore not found -> using debug!!!")
-            getDebugProperties(rootDir)
-        }
-    }
 }
