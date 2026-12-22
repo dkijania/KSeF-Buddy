@@ -29,6 +29,30 @@ enum class BuddyInvoiceKind {
     SETTLEMENT,
 }
 
+/** Czy treść dokumentu (XML) jest dostępna. Brak XML nie oznacza braku terminu. */
+enum class DocumentStatus {
+    /** Dokument pobrany i odczytany. */
+    LOADED,
+
+    /** Znamy metadane z KSeF, czekamy na treść dokumentu. */
+    PENDING,
+
+    /** Pobranie treści się nie udało; można ponowić. */
+    FETCH_FAILED,
+
+    /** Treść jest, ale jej format nie jest obsługiwany albo jest uszkodzona. */
+    UNSUPPORTED,
+}
+
+/** Niespójności danych płatności w dokumencie. */
+enum class PaymentDataProblem {
+    /** `TerminPlatnosci/Termin` nie jest poprawną datą. */
+    INVALID_DUE_DATE,
+
+    /** Sprzeczne znaczniki, np. `Zaplacono=1` razem ze `ZnacznikZaplatyCzesciowej=1`. */
+    CONFLICTING_FLAGS,
+}
+
 /**
  * Dane płatności zadeklarowane przez wystawcę w dokumencie (`Fa/Platnosc`). Mówią, co stoi na
  * fakturze, a nie, czy przelew faktycznie wyszedł.
@@ -37,7 +61,9 @@ enum class BuddyInvoiceKind {
  * @property dueDescriptions opisy `TerminOpis` bez konkretnej daty
  * @property paidInFull `Zaplacono=1` albo `ZnacznikZaplatyCzesciowej=2`
  * @property partiallyPaid `ZnacznikZaplatyCzesciowej=1`
- * @property paymentDate data zapłaty podana na fakturze (`DataZaplaty`)
+ * @property paymentDate data zapłaty podana na fakturze (`DataZaplaty`, przy ratach ostatnia)
+ * @property partiallyPaidAmount suma `KwotaZaplatyCzesciowej`; nie jest saldem do zapłaty
+ * @property problems niespójności wykryte w danych płatności
  */
 data class DocumentPayment(
     val dueDates: List<LocalDate> = emptyList(),
@@ -45,6 +71,8 @@ data class DocumentPayment(
     val paidInFull: Boolean = false,
     val partiallyPaid: Boolean = false,
     val paymentDate: LocalDate? = null,
+    val partiallyPaidAmount: Money? = null,
+    val problems: Set<PaymentDataProblem> = emptySet(),
 ) {
     /** Jedyny termin z dokumentu albo null, gdy terminu brak lub jest ich kilka różnych. */
     val singleDueDate: LocalDate?
@@ -69,6 +97,9 @@ data class BuddyInvoice(
     val payment: DocumentPayment = DocumentPayment(),
     /** Numer KSeF faktury korygowanej, gdy dokument jest korektą i powiązanie jest jednoznaczne. */
     val correctedKsefNumber: String? = null,
+    val documentStatus: DocumentStatus = DocumentStatus.LOADED,
+    /** Wersja parsera, który odczytał dokument; 0 dla danych spoza parsera. */
+    val parserVersion: Int = 0,
 )
 
 /**
@@ -84,14 +115,22 @@ data class StoredInvoice(val localId: String, val invoice: BuddyInvoice)
  * @property markedPaidAt kiedy oznaczono fakturę jako zapłaconą; null, gdy nie oznaczono
  * @property customReminders własne przypomnienia (data i godzina w Warszawie), niezależne od reguł
  * @property autoRemindersOff wyłącza automatyczne przypomnienia tylko dla tej faktury
+ * @property manualDueDate termin wybrany ręcznie dla dokumentu bez jednoznacznego terminu; służy
+ *   tylko przypomnieniom „Sprawdź dokument”, nie zastępuje danych z dokumentu
+ * @property ignoredAt kiedy fakturę zignorowano (gest w lewo); bez przypomnień, osobna sekcja
  */
 data class LocalDecision(
     val markedPaidAt: Instant? = null,
     val customReminders: List<LocalDateTime> = emptyList(),
     val autoRemindersOff: Boolean = false,
+    val manualDueDate: LocalDate? = null,
+    val ignoredAt: Instant? = null,
 ) {
     val isMarkedPaid: Boolean
         get() = markedPaidAt != null
+
+    val isIgnored: Boolean
+        get() = ignoredAt != null
 }
 
 enum class BuddySection {
@@ -99,6 +138,8 @@ enum class BuddySection {
     TO_PAY,
     TO_CHECK,
     PAID,
+    /** Zignorowane przez użytkowniczkę: bez przypomnień, na dole listy. */
+    IGNORED,
 }
 
 /** Skąd pochodzi status widoczny przy fakturze. */
@@ -114,6 +155,9 @@ enum class StatusSource {
 
     /** Dokument wymaga ręcznego sprawdzenia, powód w [ReviewReason]. */
     NEEDS_REVIEW,
+
+    /** Użytkowniczka zignorowała fakturę na tym telefonie. */
+    IGNORED_BY_USER,
 }
 
 /** Dlaczego dokument trafił do „Do sprawdzenia”. */
@@ -124,6 +168,11 @@ enum class ReviewReason {
     CORRECTION,
     ADVANCE_OR_SETTLEMENT,
     NON_POSITIVE_AMOUNT,
+    INVALID_DUE_DATE,
+    CONFLICTING_PAYMENT_FLAGS,
+    AWAITING_DOCUMENT,
+    DOCUMENT_FETCH_FAILED,
+    UNSUPPORTED_FORMAT,
 }
 
 /**
@@ -172,4 +221,11 @@ data class InvoiceAssessment(
 
     val dueLabel: DueLabel?
         get() = daysUntilDue?.let(DueLabel::of)
+
+    /**
+     * Data, od której liczą się automatyczne przypomnienia: termin z dokumentu, a bez niego termin
+     * wybrany ręcznie (wtedy tylko „Sprawdź dokument”).
+     */
+    val reminderBaseDate: LocalDate?
+        get() = documentDueDate ?: decision.manualDueDate
 }

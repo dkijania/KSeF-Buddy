@@ -48,9 +48,10 @@ data class BuddyReminder(
 )
 
 /**
- * Wylicza przypomnienia z [ReminderSettings] i decyzji lokalnej. Zapłacone faktury nie dostają
- * żadnych przypomnień, także własnych. Reguły automatyczne liczą się od terminu z dokumentu, więc
- * faktura bez jednego terminu przypomina tylko własnymi przypomnieniami.
+ * Wylicza przypomnienia z [ReminderSettings] i decyzji lokalnej. Zapłacone i zignorowane faktury
+ * nie dostają żadnych przypomnień, także własnych. Reguły automatyczne liczą się od terminu z
+ * dokumentu; faktura bez jednego terminu przypomina własnymi przypomnieniami albo od terminu
+ * wybranego ręcznie, zawsze jako „Sprawdź dokument”.
  */
 class ReminderPlanner {
 
@@ -60,7 +61,9 @@ class ReminderPlanner {
         settings: ReminderSettings,
         date: LocalDate,
     ): List<BuddyReminder> {
-        if (assessment.section == BuddySection.PAID) return emptyList()
+        if (assessment.section == BuddySection.PAID || assessment.section == BuddySection.IGNORED) {
+            return emptyList()
+        }
         val custom =
             assessment.decision.customReminders
                 .filter { it.date == date }
@@ -108,7 +111,7 @@ class ReminderPlanner {
     ): Boolean {
         if (!settings.enabled || assessment.decision.autoRemindersOff) return false
         if (assessment.section == BuddySection.TO_CHECK && !settings.remindToCheck) return false
-        val dueDate = assessment.documentDueDate ?: return false
+        val dueDate = assessment.reminderBaseDate ?: return false
         val days = date.daysUntil(dueDate)
         return when {
             days > 0 -> days in settings.daysBefore
@@ -126,7 +129,7 @@ class ReminderPlanner {
         at: LocalDateTime,
         isCustom: Boolean,
     ): BuddyReminder {
-        val dueDate = assessment.documentDueDate
+        val dueDate = assessment.reminderBaseDate
         val days = dueDate?.let { at.date.daysUntil(it) }
         val type =
             when {

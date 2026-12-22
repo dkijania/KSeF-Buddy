@@ -37,21 +37,28 @@ import openksef.shared.generated.resources.buddy_due_in_days
 import openksef.shared.generated.resources.buddy_due_overdue_days
 import openksef.shared.generated.resources.buddy_due_today
 import openksef.shared.generated.resources.buddy_reason_advance
+import openksef.shared.generated.resources.buddy_reason_awaiting_document
+import openksef.shared.generated.resources.buddy_reason_conflicting
 import openksef.shared.generated.resources.buddy_reason_correction
+import openksef.shared.generated.resources.buddy_reason_fetch_failed
+import openksef.shared.generated.resources.buddy_reason_invalid_due_date
 import openksef.shared.generated.resources.buddy_reason_multiple_due_dates
 import openksef.shared.generated.resources.buddy_reason_no_due_date
 import openksef.shared.generated.resources.buddy_reason_non_positive
 import openksef.shared.generated.resources.buddy_reason_partially_paid
+import openksef.shared.generated.resources.buddy_reason_unsupported
 import openksef.shared.generated.resources.buddy_reminder_at
 import openksef.shared.generated.resources.buddy_reminder_before
 import openksef.shared.generated.resources.buddy_reminder_check
 import openksef.shared.generated.resources.buddy_reminder_custom
 import openksef.shared.generated.resources.buddy_reminder_due_day
+import openksef.shared.generated.resources.buddy_section_ignored
 import openksef.shared.generated.resources.buddy_section_overdue
 import openksef.shared.generated.resources.buddy_section_paid
 import openksef.shared.generated.resources.buddy_section_to_check
 import openksef.shared.generated.resources.buddy_section_to_pay
 import openksef.shared.generated.resources.buddy_status_document_paid
+import openksef.shared.generated.resources.buddy_status_ignored
 import openksef.shared.generated.resources.buddy_status_marked_paid
 import openksef.shared.generated.resources.buddy_status_no_confirmation
 import org.jetbrains.compose.resources.getString
@@ -118,6 +125,7 @@ fun sectionTitle(section: BuddySection): String =
             BuddySection.TO_PAY -> Res.string.buddy_section_to_pay
             BuddySection.TO_CHECK -> Res.string.buddy_section_to_check
             BuddySection.PAID -> Res.string.buddy_section_paid
+            BuddySection.IGNORED -> Res.string.buddy_section_ignored
         }
     )
 
@@ -128,6 +136,7 @@ fun sectionColor(section: BuddySection): Color =
         BuddySection.TO_PAY -> MaterialTheme.colorScheme.primary
         BuddySection.TO_CHECK -> MaterialTheme.colorScheme.tertiary
         BuddySection.PAID -> MaterialTheme.colorScheme.onSurfaceVariant
+        BuddySection.IGNORED -> MaterialTheme.colorScheme.outline
     }
 
 /** Krótki opis statusu: decyzja użytkowniczki, dane z faktury albo powód sprawdzenia. */
@@ -138,6 +147,7 @@ fun statusText(assessment: InvoiceAssessment): String =
             StatusSource.MARKED_BY_USER -> Res.string.buddy_status_marked_paid
             StatusSource.DOCUMENT_PAID -> Res.string.buddy_status_document_paid
             StatusSource.NO_PAYMENT_CONFIRMATION -> Res.string.buddy_status_no_confirmation
+            StatusSource.IGNORED_BY_USER -> Res.string.buddy_status_ignored
             StatusSource.NEEDS_REVIEW ->
                 when (assessment.reviewReason) {
                     ReviewReason.MULTIPLE_DUE_DATES -> Res.string.buddy_reason_multiple_due_dates
@@ -145,6 +155,11 @@ fun statusText(assessment: InvoiceAssessment): String =
                     ReviewReason.CORRECTION -> Res.string.buddy_reason_correction
                     ReviewReason.ADVANCE_OR_SETTLEMENT -> Res.string.buddy_reason_advance
                     ReviewReason.NON_POSITIVE_AMOUNT -> Res.string.buddy_reason_non_positive
+                    ReviewReason.INVALID_DUE_DATE -> Res.string.buddy_reason_invalid_due_date
+                    ReviewReason.CONFLICTING_PAYMENT_FLAGS -> Res.string.buddy_reason_conflicting
+                    ReviewReason.AWAITING_DOCUMENT -> Res.string.buddy_reason_awaiting_document
+                    ReviewReason.DOCUMENT_FETCH_FAILED -> Res.string.buddy_reason_fetch_failed
+                    ReviewReason.UNSUPPORTED_FORMAT -> Res.string.buddy_reason_unsupported
                     ReviewReason.NO_DUE_DATE,
                     null -> Res.string.buddy_reason_no_due_date
                 }

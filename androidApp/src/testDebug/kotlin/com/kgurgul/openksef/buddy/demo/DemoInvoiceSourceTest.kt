@@ -16,10 +16,13 @@
 
 package com.kgurgul.openksef.buddy.demo
 
+import com.kgurgul.openksef.buddy.data.xml.BuddyFaParser
 import com.kgurgul.openksef.buddy.domain.BuddyCalendar
 import com.kgurgul.openksef.buddy.domain.BuddySection
+import com.kgurgul.openksef.buddy.domain.DocumentStatus
 import com.kgurgul.openksef.buddy.domain.DueLabel
 import com.kgurgul.openksef.buddy.domain.PaymentClassifier
+import com.kgurgul.openksef.buddy.domain.ReviewReason
 import com.kgurgul.openksef.buddy.domain.StoredInvoice
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -62,8 +65,32 @@ class DemoInvoiceSourceTest {
         assertEquals(DueLabel.Today, toPay[0].dueLabel)
         assertEquals(DueLabel.InDays(3), toPay[1].dueLabel)
         assertEquals("EUR", toPay[2].invoice.currency)
-        assertEquals(2, bySection.getValue(BuddySection.TO_CHECK).size)
+        assertEquals(
+            setOf(
+                ReviewReason.NO_DUE_DATE,
+                ReviewReason.CORRECTION,
+                ReviewReason.MULTIPLE_DUE_DATES,
+                ReviewReason.PARTIALLY_PAID,
+                ReviewReason.UNSUPPORTED_FORMAT,
+            ),
+            bySection.getValue(BuddySection.TO_CHECK).mapNotNull { it.reviewReason }.toSet(),
+        )
+        assertEquals(6, bySection.getValue(BuddySection.TO_CHECK).size)
         assertEquals(1, bySection.getValue(BuddySection.PAID).size)
+    }
+
+    @Test
+    fun demoDocuments_goThroughTheXmlParser() = runBlocking {
+        val invoices = source.fetchReceivedInvoices()
+        val unsupported = invoices.filter { it.documentStatus == DocumentStatus.UNSUPPORTED }
+        assertEquals(listOf("XX/2026/1"), unsupported.map { it.invoiceNumber })
+        assertTrue(
+            invoices
+                .filter { it.documentStatus == DocumentStatus.LOADED }
+                .all { it.parserVersion == BuddyFaParser.VERSION }
+        )
+        val described = invoices.single { it.invoiceNumber == "UP/2026/12/1" }
+        assertEquals(listOf("14 dni od: doręczenia faktury"), described.payment.dueDescriptions)
     }
 
     @Test

@@ -70,10 +70,12 @@ object CalendarBuilder {
         today: LocalDate,
     ): CalendarModel {
         val (start, end) = bounds(range, anchor)
+        // Zignorowane nie pojawiają się w kalendarzu. Termin ręczny zaznaczamy jak termin.
+        val visible = assessments.filter { it.section != BuddySection.IGNORED }
         val byDueDate =
-            assessments.filter { it.documentDueDate != null }.groupBy { it.documentDueDate }
+            visible.filter { it.reminderBaseDate != null }.groupBy { it.reminderBaseDate }
         val remindersByDate =
-            assessments
+            visible
                 .filter { it.section != BuddySection.PAID }
                 .flatMap { it.decision.customReminders }
                 .groupingBy { it.date }
@@ -91,8 +93,8 @@ object CalendarBuilder {
                     )
                 }
                 .toList()
-        val outside = assessments.filter { assessment ->
-            val due = assessment.documentDueDate
+        val outside = visible.filter { assessment ->
+            val due = assessment.reminderBaseDate
             assessment.section != BuddySection.PAID && (due == null || due < start || due > end)
         }
         return CalendarModel(

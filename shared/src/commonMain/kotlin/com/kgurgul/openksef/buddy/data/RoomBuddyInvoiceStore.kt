@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 
 /**
@@ -121,6 +122,14 @@ class RoomBuddyInvoiceStore(
 
     override suspend fun setAutoRemindersOff(localId: String, off: Boolean) {
         updateDecision(localId) { it.copy(autoRemindersOff = off) }
+    }
+
+    override suspend fun setManualDueDate(localId: String, date: LocalDate?) {
+        updateDecision(localId) { it.copy(manualDueDate = date) }
+    }
+
+    override suspend fun setIgnored(localId: String, at: Instant?) {
+        updateDecision(localId) { it.copy(ignoredAt = at) }
     }
 
     override suspend fun deleteProfileData() {

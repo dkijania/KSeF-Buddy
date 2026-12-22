@@ -21,8 +21,8 @@ import kotlinx.datetime.daysUntil
 
 /**
  * Przypisuje fakturę do sekcji listy. Kolejność decyzji:
- * 1. ręczne oznaczenie zapłaty,
- * 2. spójność i rodzaj dokumentu (kwota, korekta, zaliczka, rozliczenie),
+ * 1. ręczne oznaczenie zapłaty, potem ręczne zignorowanie,
+ * 2. dostępność i spójność dokumentu, jego rodzaj (kwota, korekta, zaliczka, rozliczenie),
  * 3. pełna zapłata zadeklarowana w dokumencie,
  * 4. termin płatności.
  *
@@ -58,6 +58,8 @@ class PaymentClassifier {
 
         if (decision.isMarkedPaid) return result(BuddySection.PAID, StatusSource.MARKED_BY_USER)
 
+        if (decision.isIgnored) return result(BuddySection.IGNORED, StatusSource.IGNORED_BY_USER)
+
         reviewReasonOf(invoice)?.let {
             return result(BuddySection.TO_CHECK, StatusSource.NEEDS_REVIEW, it)
         }
@@ -69,6 +71,14 @@ class PaymentClassifier {
                 BuddySection.TO_CHECK,
                 StatusSource.NEEDS_REVIEW,
                 ReviewReason.PARTIALLY_PAID,
+            )
+        }
+
+        if (PaymentDataProblem.INVALID_DUE_DATE in payment.problems) {
+            return result(
+                BuddySection.TO_CHECK,
+                StatusSource.NEEDS_REVIEW,
+                ReviewReason.INVALID_DUE_DATE,
             )
         }
 
@@ -98,6 +108,13 @@ class PaymentClassifier {
 
     private fun reviewReasonOf(invoice: BuddyInvoice): ReviewReason? =
         when {
+            // Brak treści dokumentu to nie brak terminu: osobne powody.
+            invoice.documentStatus == DocumentStatus.PENDING -> ReviewReason.AWAITING_DOCUMENT
+            invoice.documentStatus == DocumentStatus.FETCH_FAILED ->
+                ReviewReason.DOCUMENT_FETCH_FAILED
+            invoice.documentStatus == DocumentStatus.UNSUPPORTED -> ReviewReason.UNSUPPORTED_FORMAT
+            PaymentDataProblem.CONFLICTING_FLAGS in invoice.payment.problems ->
+                ReviewReason.CONFLICTING_PAYMENT_FLAGS
             invoice.kind == BuddyInvoiceKind.CORRECTION -> ReviewReason.CORRECTION
             invoice.kind == BuddyInvoiceKind.ADVANCE ||
                 invoice.kind == BuddyInvoiceKind.SETTLEMENT -> ReviewReason.ADVANCE_OR_SETTLEMENT
@@ -116,8 +133,11 @@ class PaymentClassifier {
                     when (it.section) {
                         BuddySection.OVERDUE,
                         BuddySection.TO_PAY -> it.documentDueDate
-                        BuddySection.TO_CHECK -> it.nextCustomReminder?.date
-                        BuddySection.PAID -> null
+                        BuddySection.TO_CHECK ->
+                            listOfNotNull(it.nextCustomReminder?.date, it.reminderBaseDate)
+                                .minOrNull()
+                        BuddySection.PAID,
+                        BuddySection.IGNORED -> null
                     }
                 }
                 .thenByDescending { it.invoice.issueDate }

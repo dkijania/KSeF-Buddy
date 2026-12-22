@@ -33,6 +33,8 @@ import com.kgurgul.openksef.buddy.domain.DeleteBuddyDataInteractor
 import com.kgurgul.openksef.buddy.domain.ImportBuddyInvoicesInteractor
 import com.kgurgul.openksef.buddy.domain.InvoiceAssessment
 import com.kgurgul.openksef.buddy.domain.ObserveBuddyInvoicesInteractor
+import com.kgurgul.openksef.buddy.domain.UpdateInvoiceDecisionInteractor
+import com.kgurgul.openksef.buddy.domain.UpdateInvoiceDecisionInteractor.Params
 import com.kgurgul.openksef.common.UiText
 import com.kgurgul.openksef.domain.invoke
 import com.kgurgul.openksef.domain.observe
@@ -57,6 +59,10 @@ import openksef.shared.generated.resources.buddy_data_deleted
 import openksef.shared.generated.resources.buddy_delete_failed
 import openksef.shared.generated.resources.buddy_import_failed
 import openksef.shared.generated.resources.buddy_import_result
+import openksef.shared.generated.resources.buddy_storage_unavailable_short
+import openksef.shared.generated.resources.buddy_swipe_ignored
+import openksef.shared.generated.resources.buddy_swipe_marked_paid
+import org.jetbrains.compose.resources.StringResource
 
 /** Sekcja listy; [items] są już posortowane od najpilniejszych. */
 data class BuddySectionUi(val section: BuddySection, val items: List<InvoiceAssessment>) {
@@ -90,6 +96,7 @@ data class BuddyCalendarUi(
  * @property lastRefreshAt ostatnie udane odświeżenie (także w tle); null, gdy jeszcze nie było
  * @property isDataStale od dawna brak udanego odświeżenia; Android mógł wstrzymać pracę w tle
  * @property notificationsAllowed system pozwala pokazać przypomnienia
+ * @property ignoredExpanded rozwinięta sekcja „Zignorowane” (domyślnie zwinięta)
  */
 data class BuddyListUiState(
     val sections: List<BuddySectionUi> =
@@ -105,10 +112,23 @@ data class BuddyListUiState(
     val lastRefreshAt: Instant? = null,
     val isDataStale: Boolean = false,
     val notificationsAllowed: Boolean = true,
+    val ignoredExpanded: Boolean = false,
 )
+
+/** Działanie gestu, które można cofnąć ze snackbara. */
+sealed interface BuddyUndo {
+    val localId: String
+
+    data class MarkedPaid(override val localId: String) : BuddyUndo
+
+    data class Ignored(override val localId: String) : BuddyUndo
+}
 
 sealed interface BuddyListEvent {
     data class ShowMessage(val message: UiText) : BuddyListEvent
+
+    /** Komunikat z akcją „Cofnij”. */
+    data class ShowUndo(val message: UiText, val undo: BuddyUndo) : BuddyListEvent
 }
 
 /** Odczyt magazynu: dane albo informacja, że klucz jest niedostępny. */
@@ -123,6 +143,7 @@ class BuddyListViewModel(
     observeBuddyInvoicesInteractor: ObserveBuddyInvoicesInteractor,
     private val importBuddyInvoicesInteractor: ImportBuddyInvoicesInteractor,
     private val deleteBuddyDataInteractor: DeleteBuddyDataInteractor,
+    private val updateInvoiceDecisionInteractor: UpdateInvoiceDecisionInteractor,
     syncStateStore: BuddySyncStateStore,
     private val notifier: BuddyNotifier,
     source: BuddyInvoiceSource,
@@ -134,6 +155,7 @@ class BuddyListViewModel(
     private data class Flags(
         val showDeleteConfirmation: Boolean = false,
         val notificationsAllowed: Boolean = true,
+        val ignoredExpanded: Boolean = false,
     )
 
     /** Wybór widoku; [anchor] null oznacza okres z dzisiejszym dniem. */
@@ -189,6 +211,7 @@ class BuddyListViewModel(
                     lastRefreshAt = sync.lastSuccessAt,
                     isDataStale = isStale(sync.lastSuccessAt, sync.lastAttemptAt),
                     notificationsAllowed = flags.notificationsAllowed,
+                    ignoredExpanded = flags.ignoredExpanded,
                 )
             }
             .stateIn(
@@ -268,8 +291,11 @@ class BuddyListViewModel(
             model = model,
             selectedDate = selected,
             selectedInvoices =
-                selected?.let { date -> assessments.filter { it.documentDueDate == date } }
-                    ?: emptyList(),
+                selected?.let { date ->
+                    assessments.filter {
+                        it.section != BuddySection.IGNORED && it.reminderBaseDate == date
+                    }
+                } ?: emptyList(),
         )
     }
 
@@ -311,6 +337,70 @@ class BuddyListViewModel(
             eventChannel.send(BuddyListEvent.ShowMessage(UiText.Resource(message)))
         }
     }
+
+    /** Gest w prawo: oznacza fakturę jako zapłaconą (z możliwością cofnięcia). */
+    fun onSwipeMarkPaid(localId: String) {
+        val assessment = assessmentOf(localId) ?: return
+        if (assessment.section == BuddySection.PAID || assessment.section == BuddySection.IGNORED) {
+            return
+        }
+        applyWithUndo(
+            Params.MarkPaid(localId),
+            BuddyUndo.MarkedPaid(localId),
+            Res.string.buddy_swipe_marked_paid,
+        )
+    }
+
+    /** Gest w lewo: ignoruje fakturę, bez przypomnień (z możliwością cofnięcia). */
+    fun onSwipeIgnore(localId: String) {
+        val assessment = assessmentOf(localId) ?: return
+        if (assessment.section == BuddySection.PAID || assessment.section == BuddySection.IGNORED) {
+            return
+        }
+        applyWithUndo(
+            Params.Ignore(localId),
+            BuddyUndo.Ignored(localId),
+            Res.string.buddy_swipe_ignored,
+        )
+    }
+
+    fun onUndoClick(undo: BuddyUndo) {
+        val params =
+            when (undo) {
+                is BuddyUndo.MarkedPaid -> Params.ClearPaidMark(undo.localId)
+                is BuddyUndo.Ignored -> Params.Unignore(undo.localId)
+            }
+        viewModelScope.launch { tryUpdate(params) }
+    }
+
+    fun onIgnoredSectionToggle() {
+        flags.update { it.copy(ignoredExpanded = !it.ignoredExpanded) }
+    }
+
+    private fun assessmentOf(localId: String): InvoiceAssessment? =
+        uiState.value.sections.flatMap { it.items }.firstOrNull { it.localId == localId }
+
+    private fun applyWithUndo(params: Params, undo: BuddyUndo, message: StringResource) {
+        viewModelScope.launch {
+            if (tryUpdate(params)) {
+                eventChannel.send(BuddyListEvent.ShowUndo(UiText.Resource(message), undo))
+            }
+        }
+    }
+
+    /** Zapisuje decyzję; przy niedostępnym magazynie pokazuje komunikat i zwraca false. */
+    private suspend fun tryUpdate(params: Params): Boolean =
+        try {
+            updateInvoiceDecisionInteractor(params)
+            true
+        } catch (_: BuddyStorageUnavailableException) {
+            eventChannel.send(
+                BuddyListEvent.ShowMessage(
+                    UiText.Resource(Res.string.buddy_storage_unavailable_short)
+                )
+            )
+            false
+        }
 
     /** Ponawia import tych samych dokumentów; znane faktury nie są dublowane. */
     fun onRepeatImportClick() {

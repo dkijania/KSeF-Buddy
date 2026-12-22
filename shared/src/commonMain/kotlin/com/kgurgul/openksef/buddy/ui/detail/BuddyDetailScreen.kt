@@ -82,10 +82,15 @@ import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.toLocalDateTime
 import openksef.shared.generated.resources.Res
 import openksef.shared.generated.resources.buddy_action_add_reminder
+import openksef.shared.generated.resources.buddy_action_change_manual_due
 import openksef.shared.generated.resources.buddy_action_check_reminder
+import openksef.shared.generated.resources.buddy_action_clear_manual_due
 import openksef.shared.generated.resources.buddy_action_clear_paid_mark
+import openksef.shared.generated.resources.buddy_action_ignore
 import openksef.shared.generated.resources.buddy_action_mark_paid
 import openksef.shared.generated.resources.buddy_action_remove_reminder
+import openksef.shared.generated.resources.buddy_action_set_manual_due
+import openksef.shared.generated.resources.buddy_action_unignore
 import openksef.shared.generated.resources.buddy_detail_auto_reminders
 import openksef.shared.generated.resources.buddy_detail_auto_reminders_global_off
 import openksef.shared.generated.resources.buddy_detail_auto_reminders_hint
@@ -95,15 +100,19 @@ import openksef.shared.generated.resources.buddy_detail_custom_reminders
 import openksef.shared.generated.resources.buddy_detail_due_description
 import openksef.shared.generated.resources.buddy_detail_due_from_document
 import openksef.shared.generated.resources.buddy_detail_due_none
+import openksef.shared.generated.resources.buddy_detail_ignored_no_reminders
 import openksef.shared.generated.resources.buddy_detail_invoice_number
 import openksef.shared.generated.resources.buddy_detail_issue_date
 import openksef.shared.generated.resources.buddy_detail_ksef_number
+import openksef.shared.generated.resources.buddy_detail_manual_due
+import openksef.shared.generated.resources.buddy_detail_manual_due_hint
 import openksef.shared.generated.resources.buddy_detail_marked_paid_at
 import openksef.shared.generated.resources.buddy_detail_next_reminder
 import openksef.shared.generated.resources.buddy_detail_nip
 import openksef.shared.generated.resources.buddy_detail_no_next_reminder
 import openksef.shared.generated.resources.buddy_detail_not_found
 import openksef.shared.generated.resources.buddy_detail_paid_no_reminders
+import openksef.shared.generated.resources.buddy_detail_partially_paid_amount
 import openksef.shared.generated.resources.buddy_detail_payment_date
 import openksef.shared.generated.resources.buddy_detail_section_due
 import openksef.shared.generated.resources.buddy_detail_section_reminders
@@ -148,6 +157,10 @@ fun BuddyDetailScreen(viewModel: BuddyDetailViewModel, onNavigateBack: () -> Uni
                 onRemoveCustomReminderClick = viewModel::onRemoveCustomReminderClick,
                 onAutoRemindersChange = viewModel::onAutoRemindersChange,
                 onCheckReminderClick = requestPermissionThenCheck,
+                onManualDueDateSelected = viewModel::onManualDueDateSelected,
+                onManualDueDateClearClick = viewModel::onManualDueDateClearClick,
+                onIgnoreClick = viewModel::onIgnoreClick,
+                onUnignoreClick = viewModel::onUnignoreClick,
             ),
     )
 }
@@ -161,6 +174,10 @@ data class BuddyDetailActions(
     val onRemoveCustomReminderClick: (LocalDateTime) -> Unit = {},
     val onAutoRemindersChange: (Boolean) -> Unit = {},
     val onCheckReminderClick: () -> Unit = {},
+    val onManualDueDateSelected: (LocalDate) -> Unit = {},
+    val onManualDueDateClearClick: () -> Unit = {},
+    val onIgnoreClick: () -> Unit = {},
+    val onUnignoreClick: () -> Unit = {},
 )
 
 @Composable
@@ -172,6 +189,7 @@ fun BuddyDetailScreen(
     // Dodawanie przypomnienia w dwóch krokach: najpierw dzień, potem godzina.
     var showDatePicker by remember { mutableStateOf(false) }
     var pendingDate by remember { mutableStateOf<LocalDate?>(null) }
+    var showManualDuePicker by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -195,7 +213,11 @@ fun BuddyDetailScreen(
                 uiState.isNotFound -> Text(stringResource(Res.string.buddy_detail_not_found))
                 assessment != null -> {
                     DocumentCard(assessment)
-                    DueCard(assessment)
+                    DueCard(
+                        assessment = assessment,
+                        actions = actions,
+                        onPickManualDue = { showManualDuePicker = true },
+                    )
                     StatusCard(assessment, uiState.markedPaidAt)
                     PaidActions(assessment, actions)
                     RemindersCard(
@@ -228,6 +250,17 @@ fun BuddyDetailScreen(
             },
         )
     }
+    if (showManualDuePicker && assessment != null) {
+        ReminderDatePicker(
+            initial = assessment.decision.manualDueDate,
+            confirmLabel = Res.string.buddy_dialog_ok,
+            onDismiss = { showManualDuePicker = false },
+            onDateSelected = { date ->
+                showManualDuePicker = false
+                actions.onManualDueDateSelected(date)
+            },
+        )
+    }
     pendingDate?.let { date ->
         ReminderTimePicker(
             initial = uiState.defaultReminderTime,
@@ -244,6 +277,7 @@ fun BuddyDetailScreen(
 @Composable
 private fun ReminderDatePicker(
     initial: LocalDate?,
+    confirmLabel: StringResource = Res.string.buddy_dialog_next,
     onDismiss: () -> Unit,
     onDateSelected: (LocalDate) -> Unit,
 ) {
@@ -264,7 +298,7 @@ private fun ReminderDatePicker(
                     } ?: onDismiss()
                 }
             ) {
-                Text(stringResource(Res.string.buddy_dialog_next))
+                Text(stringResource(confirmLabel))
             }
         },
         dismissButton = {
@@ -324,7 +358,11 @@ private fun DocumentCard(assessment: InvoiceAssessment) {
 }
 
 @Composable
-private fun DueCard(assessment: InvoiceAssessment) {
+private fun DueCard(
+    assessment: InvoiceAssessment,
+    actions: BuddyDetailActions,
+    onPickManualDue: () -> Unit,
+) {
     val payment = assessment.invoice.payment
     InfoCard {
         Text(
@@ -349,6 +387,57 @@ private fun DueCard(assessment: InvoiceAssessment) {
         }
         payment.paymentDate?.let {
             Text(stringResource(Res.string.buddy_detail_payment_date, formatDate(it)))
+        }
+        payment.partiallyPaidAmount?.let {
+            Text(
+                stringResource(
+                    Res.string.buddy_detail_partially_paid_amount,
+                    formatAmount(it, assessment.invoice.currency),
+                )
+            )
+        }
+        if (assessment.section == BuddySection.TO_CHECK && assessment.documentDueDate == null) {
+            ManualDueDate(assessment, actions, onPickManualDue)
+        }
+    }
+}
+
+/**
+ * Termin wybrany ręcznie dla dokumentu bez jednoznacznego terminu. Uruchamia przypomnienia „Sprawdź
+ * dokument”, ale nie udaje terminu z faktury.
+ */
+@Composable
+private fun ManualDueDate(
+    assessment: InvoiceAssessment,
+    actions: BuddyDetailActions,
+    onPickManualDue: () -> Unit,
+) {
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    val manual = assessment.decision.manualDueDate
+    if (manual != null) {
+        Text(
+            stringResource(Res.string.buddy_detail_manual_due, formatDate(manual)),
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+    Text(
+        text = stringResource(Res.string.buddy_detail_manual_due_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = onPickManualDue) {
+            Text(
+                stringResource(
+                    if (manual == null) Res.string.buddy_action_set_manual_due
+                    else Res.string.buddy_action_change_manual_due
+                )
+            )
+        }
+        if (manual != null) {
+            TextButton(onClick = actions.onManualDueDateClearClick) {
+                Text(stringResource(Res.string.buddy_action_clear_manual_due))
+            }
         }
     }
 }
@@ -395,6 +484,15 @@ private fun PaidActions(assessment: InvoiceAssessment, actions: BuddyDetailActio
                 Text(stringResource(Res.string.buddy_action_mark_paid))
             }
         }
+        if (assessment.decision.isIgnored) {
+            OutlinedButton(onClick = actions.onUnignoreClick, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(Res.string.buddy_action_unignore))
+            }
+        } else if (assessment.section != BuddySection.PAID) {
+            TextButton(onClick = actions.onIgnoreClick, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(Res.string.buddy_action_ignore))
+            }
+        }
         Text(
             text = stringResource(Res.string.buddy_mark_paid_hint),
             style = MaterialTheme.typography.bodySmall,
@@ -417,6 +515,10 @@ private fun RemindersCard(
         )
         if (assessment.section == BuddySection.PAID) {
             Text(stringResource(Res.string.buddy_detail_paid_no_reminders))
+            return@InfoCard
+        }
+        if (assessment.section == BuddySection.IGNORED) {
+            Text(stringResource(Res.string.buddy_detail_ignored_no_reminders))
             return@InfoCard
         }
         val next = uiState.nextReminder

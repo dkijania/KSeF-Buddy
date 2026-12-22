@@ -18,12 +18,20 @@ package com.kgurgul.openksef.buddy.data
 
 import androidx.room.Room
 import com.kgurgul.openksef.buddy.TODAY
+import com.kgurgul.openksef.buddy.data.db.BuddyJson
+import com.kgurgul.openksef.buddy.data.db.DecisionPayload
+import com.kgurgul.openksef.buddy.data.db.InvoicePayload
+import com.kgurgul.openksef.buddy.data.db.toDomain
+import com.kgurgul.openksef.buddy.domain.DocumentStatus
+import com.kgurgul.openksef.buddy.domain.LocalDecision
 import com.kgurgul.openksef.buddy.domain.OverdueRepeat
+import com.kgurgul.openksef.buddy.domain.PaymentDataProblem
 import com.kgurgul.openksef.buddy.domain.ReminderSettings
 import com.kgurgul.openksef.buddy.plusDays
 import com.kgurgul.openksef.buddy.testInvoice
 import com.kgurgul.openksef.data.local.db.AppDatabase
 import com.kgurgul.openksef.data.local.db.getRoomDatabase
+import com.kgurgul.openksef.domain.money.Money
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest
@@ -120,6 +128,65 @@ class RoomBuddyInvoiceStoreTest {
         val decision = store.decisions.first().getValue(id)
         assertEquals(paidAt, decision.markedPaidAt)
         assertEquals(listOf(reminder), decision.customReminders)
+    }
+
+    @Test
+    fun `stage 2 fields survive reopening`(): Unit = runBlocking {
+        val db = openDatabase()
+        val parsed =
+            testInvoice(1).let {
+                it.copy(
+                    payment =
+                        it.payment.copy(
+                            dueDescriptions = listOf("14 dni od: dostawy"),
+                            partiallyPaid = true,
+                            partiallyPaidAmount = Money.fromMinorUnits(500_00),
+                            problems = setOf(PaymentDataProblem.INVALID_DUE_DATE),
+                        ),
+                    documentStatus = DocumentStatus.LOADED,
+                    parserVersion = 1,
+                )
+            }
+        val unsupported = testInvoice(2).copy(documentStatus = DocumentStatus.UNSUPPORTED)
+        val first = store(db)
+        val added = first.upsert(listOf(parsed, unsupported)).added
+        first.setManualDueDate(added[0].localId, TODAY.plusDays(4))
+        first.setIgnored(added[1].localId, paidAt)
+        db.close()
+
+        val reopened = store(openDatabase())
+        val invoices = reopened.invoices.first().map { it.invoice }
+        assertEquals(listOf(parsed, unsupported), invoices)
+        val decisions = reopened.decisions.first()
+        assertEquals(TODAY.plusDays(4), decisions.getValue(added[0].localId).manualDueDate)
+        assertEquals(paidAt, decisions.getValue(added[1].localId).ignoredAt)
+
+        reopened.setIgnored(added[1].localId, null)
+        reopened.setManualDueDate(added[0].localId, null)
+        assertTrue(reopened.decisions.first().isEmpty())
+    }
+
+    @Test
+    fun `payloads written before stage 2 are still readable`() {
+        val oldInvoice =
+            """{"v":1,"ksefNumber":"K-1","invoiceNumber":"FV/1","sellerName":"Fikcyjny",""" +
+                """"sellerNip":"1111111111","issueDate":"2026-12-01","grossMinor":12300,""" +
+                """"currency":"PLN","kind":"REGULAR","dueDates":["2026-12-28"]}"""
+        val invoice = BuddyJson.decodeFromString<InvoicePayload>(oldInvoice).toDomain()
+        assertEquals(DocumentStatus.LOADED, invoice.documentStatus)
+        assertEquals(0, invoice.parserVersion)
+        assertTrue(invoice.payment.problems.isEmpty())
+        assertEquals(null, invoice.payment.partiallyPaidAmount)
+
+        val oldDecision = """{"v":1,"markedPaidAt":null,"customReminders":[]}"""
+        val decision = BuddyJson.decodeFromString<DecisionPayload>(oldDecision).toDomain()
+        assertEquals(LocalDecision(), decision)
+
+        // Wartość z nowszej wersji aplikacji nie psuje odczytu: dokument trafia do sprawdzenia.
+        val newer = oldInvoice.replace("}", ""","documentStatus":"FUTURE","problems":["X"]}""")
+        val fromNewer = BuddyJson.decodeFromString<InvoicePayload>(newer).toDomain()
+        assertEquals(DocumentStatus.UNSUPPORTED, fromNewer.documentStatus)
+        assertEquals(setOf(PaymentDataProblem.CONFLICTING_FLAGS), fromNewer.payment.problems)
     }
 
     @Test

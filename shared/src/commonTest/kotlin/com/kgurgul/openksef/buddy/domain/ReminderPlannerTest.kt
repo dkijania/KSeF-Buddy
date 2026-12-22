@@ -230,6 +230,40 @@ class ReminderPlannerTest {
     }
 
     @Test
+    fun ignoredInvoice_hasNoRemindersAtAll() {
+        val decision =
+            LocalDecision(
+                ignoredAt = warsawInstant(TODAY),
+                customReminders = listOf(due.atTime(LocalTime(8, 0))),
+            )
+        assertTrue(on(due, decision = decision).isEmpty())
+        assertTrue(on(due.plusDays(1), decision = decision).isEmpty())
+    }
+
+    @Test
+    fun manualDueDate_givesCheckDocumentRemindersByRules() {
+        val noDate = testInvoice(2)
+        val manual = TODAY.plusDays(7)
+        val decision = LocalDecision(manualDueDate = manual)
+        assertEquals(
+            listOf(reminder(manual, ReminderType.CHECK_DOCUMENT, 0)),
+            on(manual, decision = decision, target = noDate),
+        )
+        assertEquals(
+            listOf(reminder(TODAY, ReminderType.CHECK_DOCUMENT, 0)),
+            on(TODAY, decision = decision, target = noDate),
+        )
+        assertTrue(on(TODAY.plusDays(1), decision = decision, target = noDate).isEmpty())
+    }
+
+    @Test
+    fun manualDueDate_neverOverridesDocumentDueDate() {
+        val decision = LocalDecision(manualDueDate = TODAY.plusDays(1))
+        assertEquals(due, assessment(decision).reminderBaseDate)
+        assertTrue(on(TODAY.plusDays(1), decision = decision).isEmpty())
+    }
+
+    @Test
     fun nextFor_skipsRemindersEarlierToday() {
         val assessment = assessment()
         val sevenBefore = due.plusDays(-7)

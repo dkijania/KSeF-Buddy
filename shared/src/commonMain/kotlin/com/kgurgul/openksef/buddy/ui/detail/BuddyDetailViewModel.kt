@@ -50,6 +50,9 @@ import kotlinx.datetime.toLocalDateTime
 import openksef.shared.generated.resources.Res
 import openksef.shared.generated.resources.buddy_auto_reminders_off
 import openksef.shared.generated.resources.buddy_auto_reminders_on
+import openksef.shared.generated.resources.buddy_ignored
+import openksef.shared.generated.resources.buddy_manual_due_cleared
+import openksef.shared.generated.resources.buddy_manual_due_set
 import openksef.shared.generated.resources.buddy_marked_paid
 import openksef.shared.generated.resources.buddy_paid_mark_cleared
 import openksef.shared.generated.resources.buddy_reminder_added
@@ -59,6 +62,7 @@ import openksef.shared.generated.resources.buddy_reminder_not_due
 import openksef.shared.generated.resources.buddy_reminder_removed
 import openksef.shared.generated.resources.buddy_reminder_shown
 import openksef.shared.generated.resources.buddy_storage_unavailable_short
+import openksef.shared.generated.resources.buddy_unignored
 import org.jetbrains.compose.resources.StringResource
 
 /** Własne przypomnienie faktury; [isPast] dla już minionych. */
@@ -164,6 +168,27 @@ class BuddyDetailViewModel(
     }
 
     /** Włącza albo wyłącza automatyczne przypomnienia tylko dla tej faktury. */
+    /**
+     * Ręczny termin dla dokumentu bez jednoznacznego terminu. Steruje tylko przypomnieniami
+     * „Sprawdź dokument”; status i termin z dokumentu się nie zmieniają.
+     */
+    fun onManualDueDateSelected(date: LocalDate) {
+        update(Params.SetManualDueDate(localId, date), Res.string.buddy_manual_due_set)
+    }
+
+    fun onManualDueDateClearClick() {
+        update(Params.SetManualDueDate(localId, null), Res.string.buddy_manual_due_cleared)
+    }
+
+    /** Ignoruje fakturę: bez przypomnień, sekcja „Zignorowane”. */
+    fun onIgnoreClick() {
+        update(Params.Ignore(localId), Res.string.buddy_ignored)
+    }
+
+    fun onUnignoreClick() {
+        update(Params.Unignore(localId), Res.string.buddy_unignored)
+    }
+
     fun onAutoRemindersChange(enabled: Boolean) {
         update(
             Params.SetAutoReminders(localId, enabled),

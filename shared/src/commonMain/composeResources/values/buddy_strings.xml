@@ -10,6 +10,7 @@
     <string name="buddy_section_to_pay">Do zapłaty</string>
     <string name="buddy_section_to_check">Do sprawdzenia</string>
     <string name="buddy_section_paid">Zapłacone</string>
+    <string name="buddy_section_ignored">Zignorowane</string>
     <string name="buddy_section_with_count">%1$s (%2$d)</string>
     <string name="buddy_section_empty">Brak dokumentów</string>
 
@@ -64,6 +65,12 @@
     <string name="buddy_reason_correction">Korekta: saldo trzeba sprawdzić ręcznie</string>
     <string name="buddy_reason_advance">Zaliczka lub rozliczenie: saldo trzeba sprawdzić ręcznie</string>
     <string name="buddy_reason_non_positive">Kwota nie jest dodatnia: sprawdź dokument</string>
+    <string name="buddy_status_ignored">Zignorowana przez Ciebie: bez przypomnień</string>
+    <string name="buddy_reason_invalid_due_date">Termin na fakturze nie jest poprawną datą</string>
+    <string name="buddy_reason_conflicting">Sprzeczne informacje o zapłacie: sprawdź dokument</string>
+    <string name="buddy_reason_awaiting_document">Czekam na dane dokumentu</string>
+    <string name="buddy_reason_fetch_failed">Nie udało się pobrać dokumentu: ponów pobranie</string>
+    <string name="buddy_reason_unsupported">Nieobsługiwany format dokumentu</string>
 
     <string name="buddy_detail_title">Faktura</string>
     <string name="buddy_detail_not_found">Nie znaleziono faktury. Mogła zniknąć po ponownym uruchomieniu trybu demo.</string>
@@ -222,4 +229,26 @@
 
     <string name="buddy_login_demo">Wejdź w tryb demo (bez tokenu)</string>
     <string name="buddy_login_demo_hint">Fikcyjne faktury zapisane tylko na tym telefonie. Pola poniżej służą do logowania do KSeF.</string>
+    <!-- Etap 2: ręczny termin i ignorowanie -->
+    <string name="buddy_detail_partially_paid_amount">Zapłacono częściowo według faktury: %1$s</string>
+    <string name="buddy_detail_manual_due">Twój termin sprawdzenia: %1$s</string>
+    <string name="buddy_detail_manual_due_hint">Faktura nie podaje jednego terminu. Możesz wybrać własny dzień: przypomnienia przyjdą jako „Sprawdź dokument”, a dane z faktury się nie zmienią.</string>
+    <string name="buddy_action_set_manual_due">Wybierz termin sprawdzenia</string>
+    <string name="buddy_action_change_manual_due">Zmień termin</string>
+    <string name="buddy_action_clear_manual_due">Usuń termin</string>
+    <string name="buddy_manual_due_set">Ustawiono termin sprawdzenia</string>
+    <string name="buddy_manual_due_cleared">Usunięto termin sprawdzenia</string>
+    <string name="buddy_action_ignore">Ignoruj fakturę</string>
+    <string name="buddy_action_unignore">Przywróć fakturę</string>
+    <string name="buddy_ignored">Faktura zignorowana: bez przypomnień</string>
+    <string name="buddy_unignored">Przywrócono fakturę</string>
+    <string name="buddy_detail_ignored_no_reminders">Faktura jest zignorowana, więc nie dostaje przypomnień.</string>
+    <string name="buddy_swipe_marked_paid">Oznaczono jako zapłaconą</string>
+    <string name="buddy_swipe_ignored">Zignorowano fakturę</string>
+    <string name="buddy_action_undo">Cofnij</string>
+    <string name="buddy_swipe_paid_label">Zapłacona</string>
+    <string name="buddy_swipe_ignore_label">Ignoruj</string>
+    <string name="buddy_section_ignored_show">Pokaż zignorowane</string>
+    <string name="buddy_section_ignored_hide">Ukryj zignorowane</string>
+    <string name="buddy_swipe_hint">Przesuń w prawo, aby oznaczyć jako zapłaconą, w lewo, aby zignorować.</string>
 </resources>

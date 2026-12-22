@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 
 /**
@@ -56,6 +57,12 @@ interface BuddyInvoiceStore {
 
     /** Włącza albo wyłącza automatyczne przypomnienia tylko dla tej faktury. */
     suspend fun setAutoRemindersOff(localId: String, off: Boolean)
+
+    /** Ręczny termin przypomnień dla dokumentu bez jednoznacznego terminu; null usuwa. */
+    suspend fun setManualDueDate(localId: String, date: LocalDate?)
+
+    /** Ignoruje fakturę od [at]; null przywraca. */
+    suspend fun setIgnored(localId: String, at: Instant?)
 
     /**
      * Usuwa faktury, decyzje i ustawienia profilu. Gdy klucz jest niedostępny, a więc danych i tak
@@ -123,6 +130,14 @@ class InMemoryBuddyInvoiceStore(private val newId: () -> String = { Uuid.random(
 
     override suspend fun setAutoRemindersOff(localId: String, off: Boolean) {
         updateDecision(localId) { it.copy(autoRemindersOff = off) }
+    }
+
+    override suspend fun setManualDueDate(localId: String, date: LocalDate?) {
+        updateDecision(localId) { it.copy(manualDueDate = date) }
+    }
+
+    override suspend fun setIgnored(localId: String, at: Instant?) {
+        updateDecision(localId) { it.copy(ignoredAt = at) }
     }
 
     override suspend fun deleteProfileData() {

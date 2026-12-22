@@ -45,7 +45,9 @@ import com.kgurgul.openksef.buddy.sixCaseInvoices
 import com.kgurgul.openksef.buddy.ui.detail.BuddyDetailEvent
 import com.kgurgul.openksef.buddy.ui.detail.BuddyDetailViewModel
 import com.kgurgul.openksef.buddy.ui.list.BuddyListEvent
+import com.kgurgul.openksef.buddy.ui.list.BuddyListUiState
 import com.kgurgul.openksef.buddy.ui.list.BuddyListViewModel
+import com.kgurgul.openksef.buddy.ui.list.BuddyUndo
 import com.kgurgul.openksef.buddy.ui.list.BuddyViewMode
 import com.kgurgul.openksef.buddy.ui.settings.BuddyReminderSettingsViewModel
 import com.kgurgul.openksef.common.TestDispatchersProvider
@@ -79,12 +81,16 @@ import openksef.shared.generated.resources.Res
 import openksef.shared.generated.resources.buddy_data_deleted
 import openksef.shared.generated.resources.buddy_import_failed
 import openksef.shared.generated.resources.buddy_import_result
+import openksef.shared.generated.resources.buddy_manual_due_set
 import openksef.shared.generated.resources.buddy_marked_paid
 import openksef.shared.generated.resources.buddy_reminder_added
 import openksef.shared.generated.resources.buddy_reminder_blocked
 import openksef.shared.generated.resources.buddy_reminder_in_past
 import openksef.shared.generated.resources.buddy_reminder_not_due
 import openksef.shared.generated.resources.buddy_reminder_shown
+import openksef.shared.generated.resources.buddy_storage_unavailable_short
+import openksef.shared.generated.resources.buddy_swipe_ignored
+import openksef.shared.generated.resources.buddy_swipe_marked_paid
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BuddyViewModelsTest {
@@ -132,6 +138,8 @@ class BuddyViewModelsTest {
                     notificationLog,
                     syncState,
                 ),
+            updateInvoiceDecisionInteractor =
+                UpdateInvoiceDecisionInteractor(dispatchers, from, notifier, calendar),
             syncStateStore = syncState,
             notifier = notifier,
             source = source,
@@ -180,6 +188,7 @@ class BuddyViewModelsTest {
                 BuddySection.TO_PAY to 2,
                 BuddySection.TO_CHECK to 2,
                 BuddySection.PAID to 1,
+                BuddySection.IGNORED to 0,
             ),
             state.sections.associate { it.section to it.count },
         )
@@ -321,6 +330,174 @@ class BuddyViewModelsTest {
         )
     }
 
+    private fun sectionOf(state: BuddyListUiState, ksefNumber: String): BuddySection? =
+        state.sections
+            .firstOrNull { section ->
+                section.items.any { it.invoice.ksefNumber == ksefNumber }
+            }
+            ?.section
+
+    @Test
+    fun list_swipeRight_marksPaidWithUndo() = runTest {
+        val viewModel = listViewModel()
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.uiState.first { !it.isLoading && !it.isImporting }
+        val localId = localIdOf("KSEF-1")
+
+        viewModel.onSwipeMarkPaid(localId)
+
+        assertEquals(
+            BuddyListEvent.ShowUndo(
+                UiText.Resource(Res.string.buddy_swipe_marked_paid),
+                BuddyUndo.MarkedPaid(localId),
+            ),
+            viewModel.events.first(),
+        )
+        assertEquals(BuddySection.PAID, sectionOf(viewModel.uiState.value, "KSEF-1"))
+        assertEquals(listOf(localId), notifier.cancelled)
+
+        viewModel.onUndoClick(BuddyUndo.MarkedPaid(localId))
+        advanceUntilIdle()
+
+        assertEquals(BuddySection.OVERDUE, sectionOf(viewModel.uiState.value, "KSEF-1"))
+    }
+
+    @Test
+    fun list_swipeLeft_ignoresWithoutRemindersAndUndoRestores() = runTest {
+        val viewModel = listViewModel()
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.uiState.first { !it.isLoading && !it.isImporting }
+        val localId = localIdOf("KSEF-2")
+
+        viewModel.onSwipeIgnore(localId)
+
+        assertEquals(
+            BuddyListEvent.ShowUndo(
+                UiText.Resource(Res.string.buddy_swipe_ignored),
+                BuddyUndo.Ignored(localId),
+            ),
+            viewModel.events.first(),
+        )
+        val state = viewModel.uiState.value
+        assertEquals(BuddySection.IGNORED, sectionOf(state, "KSEF-2"))
+        assertEquals(BuddySection.IGNORED, state.sections.last().section)
+        assertFalse(state.ignoredExpanded)
+        assertEquals(listOf(localId), notifier.cancelled)
+        val ignored = state.sections.last().items.single()
+        assertTrue(
+            planner
+                .upcoming(listOf(ignored), settingsStore.settings.value, calendar.nowLocal())
+                .isEmpty()
+        )
+
+        viewModel.onIgnoredSectionToggle()
+        assertTrue(viewModel.uiState.value.ignoredExpanded)
+
+        viewModel.onUndoClick(BuddyUndo.Ignored(localId))
+        advanceUntilIdle()
+
+        assertEquals(BuddySection.TO_PAY, sectionOf(viewModel.uiState.value, "KSEF-2"))
+    }
+
+    @Test
+    fun list_swipeOnPaidOrUnknown_doesNothing() = runTest {
+        val viewModel = listViewModel()
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.uiState.first { !it.isLoading && !it.isImporting }
+
+        viewModel.onSwipeIgnore(localIdOf("KSEF-5"))
+        viewModel.onSwipeMarkPaid("unknown")
+        advanceUntilIdle()
+
+        assertEquals(BuddySection.PAID, sectionOf(viewModel.uiState.value, "KSEF-5"))
+        assertTrue(store.decisions.value.isEmpty())
+    }
+
+    @Test
+    fun list_swipeWithUnavailableStorage_showsMessageWithoutUndo() = runTest {
+        val viewModel = listViewModel()
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        val localId = localIdOf("KSEF-1")
+        val failing = WriteLockedStore(store)
+        val locked =
+            BuddyListViewModel(
+                observeBuddyInvoicesInteractor = observe(),
+                importBuddyInvoicesInteractor =
+                    ImportBuddyInvoicesInteractor(dispatchers, source, store, syncState, calendar),
+                deleteBuddyDataInteractor =
+                    DeleteBuddyDataInteractor(
+                        dispatchers,
+                        store,
+                        settingsStore,
+                        notifier,
+                        notificationLog,
+                        syncState,
+                    ),
+                updateInvoiceDecisionInteractor =
+                    UpdateInvoiceDecisionInteractor(dispatchers, failing, notifier, calendar),
+                syncStateStore = syncState,
+                notifier = notifier,
+                source = source,
+                calendar = calendar,
+                debugActions = source,
+            )
+        backgroundScope.launch { locked.uiState.collect {} }
+        locked.uiState.first { !it.isLoading && !it.isImporting }
+
+        locked.onSwipeMarkPaid(localId)
+
+        assertEquals(
+            BuddyListEvent.ShowMessage(UiText.Resource(Res.string.buddy_storage_unavailable_short)),
+            locked.events.first(),
+        )
+    }
+
+    @Test
+    fun detail_ignoreAndRestore() = runTest {
+        val list = listViewModel()
+        backgroundScope.launch { list.uiState.collect {} }
+        val viewModel = detailViewModel(localIdOf("KSEF-3"))
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.uiState.first { it.assessment != null }
+
+        viewModel.onIgnoreClick()
+        advanceUntilIdle()
+        assertEquals(BuddySection.IGNORED, viewModel.uiState.value.assessment?.section)
+        assertNull(viewModel.uiState.value.nextReminder)
+
+        viewModel.onUnignoreClick()
+        advanceUntilIdle()
+        assertEquals(BuddySection.TO_PAY, viewModel.uiState.value.assessment?.section)
+    }
+
+    @Test
+    fun detail_manualDueDate_drivesCheckRemindersOnly() = runTest {
+        val list = listViewModel()
+        backgroundScope.launch { list.uiState.collect {} }
+        val viewModel = detailViewModel(localIdOf("KSEF-4"))
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.uiState.first { it.assessment != null }
+        assertNull(viewModel.uiState.value.nextReminder)
+
+        viewModel.onManualDueDateSelected(TODAY.plusDays(3))
+
+        assertEquals(
+            BuddyDetailEvent.ShowMessage(UiText.Resource(Res.string.buddy_manual_due_set)),
+            viewModel.events.first(),
+        )
+        advanceUntilIdle()
+        val state = viewModel.uiState.value
+        assertEquals(BuddySection.TO_CHECK, state.assessment?.section)
+        assertNull(state.assessment?.documentDueDate)
+        assertEquals(TODAY.plusDays(3), state.assessment?.decision?.manualDueDate)
+        assertEquals(ReminderType.CHECK_DOCUMENT, state.nextReminder?.type)
+
+        viewModel.onManualDueDateClearClick()
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.assessment?.decision?.manualDueDate)
+        assertNull(viewModel.uiState.value.nextReminder)
+    }
+
     @Test
     fun detail_markPaid_movesToPaidCancelsAlertAndSurvivesReimport() = runTest {
         val list = listViewModel()
@@ -367,6 +544,7 @@ class BuddyViewModelsTest {
         backgroundScope.launch { list.uiState.collect {} }
         val viewModel = detailViewModel(localIdOf("KSEF-3"))
         backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.uiState.first { it.assessment != null }
         advanceUntilIdle()
 
         // Termin 24.12; reguła „3 dni przed” była dziś o 9:00, jest 10:00, więc następna to 23.12.
@@ -399,6 +577,7 @@ class BuddyViewModelsTest {
         backgroundScope.launch { list.uiState.collect {} }
         val viewModel = detailViewModel(localIdOf("KSEF-3"))
         backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.uiState.first { it.assessment != null }
 
         viewModel.onAddCustomReminder(TODAY, LocalTime(9, 0))
 
@@ -415,6 +594,7 @@ class BuddyViewModelsTest {
         backgroundScope.launch { list.uiState.collect {} }
         val viewModel = detailViewModel(localIdOf("KSEF-3"))
         backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.uiState.first { it.assessment != null }
 
         viewModel.onAutoRemindersChange(false)
         advanceUntilIdle()
@@ -608,5 +788,13 @@ private class LockableStore(private val delegate: InMemoryBuddyInvoiceStore) :
     override val invoices: Flow<List<StoredInvoice>> = flow {
         if (unavailable) throw BuddyStorageUnavailableException()
         emitAll(delegate.invoices)
+    }
+}
+
+/** Odczyt działa, zapis decyzji nie (np. klucz utracony w trakcie). */
+private class WriteLockedStore(private val delegate: InMemoryBuddyInvoiceStore) :
+    BuddyInvoiceStore by delegate {
+    override suspend fun markPaid(localId: String, at: kotlin.time.Instant) {
+        throw BuddyStorageUnavailableException()
     }
 }

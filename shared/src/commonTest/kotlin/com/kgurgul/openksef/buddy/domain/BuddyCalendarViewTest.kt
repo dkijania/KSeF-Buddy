@@ -91,6 +91,39 @@ class BuddyCalendarViewTest {
     }
 
     @Test
+    fun build_skipsIgnoredAndShowsManualDueDate() {
+        val ignored =
+            assess(
+                1,
+                testInvoice(1, dueDates = listOf(TODAY.plusDays(1))),
+                LocalDecision(
+                    ignoredAt = warsawInstant(TODAY),
+                    customReminders = listOf(TODAY.plusDays(2).atTime(8, 0)),
+                ),
+            )
+        val ignoredNoDue =
+            assess(2, testInvoice(2), LocalDecision(ignoredAt = warsawInstant(TODAY)))
+        val manual = assess(3, testInvoice(3), LocalDecision(manualDueDate = TODAY.plusDays(2)))
+
+        val model =
+            CalendarBuilder.build(
+                listOf(ignored, ignoredNoDue, manual),
+                CalendarRange.WEEK,
+                TODAY,
+                TODAY,
+            )
+
+        val days = model.weeks.flatten().associateBy { it.date }
+        assertTrue(days.getValue(TODAY.plusDays(1)).invoices.isEmpty())
+        assertEquals(0, days.getValue(TODAY.plusDays(2)).reminderCount)
+        assertEquals(
+            listOf("local-3"),
+            days.getValue(TODAY.plusDays(2)).invoices.map { it.localId },
+        )
+        assertTrue(model.outsideUnpaid.isEmpty())
+    }
+
+    @Test
     fun build_placesInvoicesOnDueDaysAndPinsUnpaidOutside() {
         val overdue = assess(1, testInvoice(1, dueDates = listOf(TODAY.plusDays(-2))))
         val soon = assess(2, testInvoice(2, dueDates = listOf(TODAY.plusDays(3))))

@@ -16,6 +16,8 @@
 
 package com.kgurgul.openksef.domain.pdf
 
+// Zmodyfikowano na potrzeby KSeF Buddy (2026). Zob. NOTICE.
+
 /**
  * A single element of a parsed XML tree. Namespace prefixes are stripped from element and attribute
  * names because KSeF FA documents use a single default namespace.
@@ -41,14 +43,35 @@ internal class XmlNode(
  */
 internal object MiniXml {
 
-    fun parse(input: String): XmlNode = Parser(input).parseDocument()
+    fun parse(input: String): XmlNode =
+        Parser(input, strict = false, maxDepth = Int.MAX_VALUE).parseDocument()
 
-    private class Parser(private val s: String) {
+    /**
+     * KSeF Buddy: tryb ścisły dla dokumentów, z których liczymy terminy płatności. Odrzuca DTD i
+     * deklaracje encji (bez odwołań do zasobów zewnętrznych), sprawdza nazwy znaczników
+     * zamykających, niedomknięte komentarze i CDATA oraz ogranicza głębokość zagnieżdżenia. Czas
+     * parsowania jest liniowy względem rozmiaru wejścia, a rozmiar ogranicza wywołujący.
+     *
+     * @throws IllegalStateException dla dokumentu niepoprawnego albo przekraczającego limity
+     */
+    fun parseStrict(input: String, maxDepth: Int): XmlNode =
+        Parser(input, strict = true, maxDepth = maxDepth).parseDocument()
+
+    private class Parser(
+        private val s: String,
+        private val strict: Boolean,
+        private val maxDepth: Int,
+    ) {
         private var i = 0
 
         fun parseDocument(): XmlNode {
             skipMisc()
-            return parseElement()
+            val root = parseElement(depth = 1)
+            if (strict) {
+                skipMisc()
+                if (i < s.length) error("Unexpected content after the root element")
+            }
+            return root
         }
 
         private fun skipMisc() {
@@ -58,13 +81,17 @@ internal object MiniXml {
                     i >= s.length -> return
                     startsWith("<?") -> skipUntil("?>")
                     startsWith("<!--") -> skipUntil("-->")
-                    startsWith("<!") -> skipUntil(">")
+                    startsWith("<!") -> {
+                        if (strict) error("DTD and entity declarations are not supported")
+                        skipUntil(">")
+                    }
                     else -> return
                 }
             }
         }
 
-        private fun parseElement(): XmlNode {
+        private fun parseElement(depth: Int): XmlNode {
+            if (depth > maxDepth) error("XML nesting is deeper than $maxDepth")
             expect('<')
             val rawName = readName()
             val attrs = parseAttributes()
@@ -82,7 +109,10 @@ internal object MiniXml {
                 when {
                     startsWith("</") -> {
                         i += 2
-                        readName()
+                        val closing = readName()
+                        if (strict && closing != rawName) {
+                            error("Closing tag </$closing> does not match <$rawName>")
+                        }
                         skipWhitespace()
                         expect('>')
                         break
@@ -91,12 +121,14 @@ internal object MiniXml {
                     startsWith("<![CDATA[") -> {
                         i += 9
                         val end = s.indexOf("]]>", i)
+                        if (strict && end == -1) error("Unterminated CDATA section")
                         val stop = if (end == -1) s.length else end
                         text.append(s, i, stop)
                         i = if (end == -1) s.length else end + 3
                     }
                     startsWith("<?") -> skipUntil("?>")
-                    s[i] == '<' -> children.add(parseElement())
+                    strict && startsWith("<!") -> error("Unexpected declaration in element")
+                    s[i] == '<' -> children.add(parseElement(depth + 1))
                     else -> {
                         val start = i
                         while (i < s.length && s[i] != '<') i++
@@ -156,6 +188,7 @@ internal object MiniXml {
 
         private fun skipUntil(marker: String) {
             val idx = s.indexOf(marker, i)
+            if (strict && idx == -1) error("Unterminated '$marker'")
             i = if (idx == -1) s.length else idx + marker.length
         }
 

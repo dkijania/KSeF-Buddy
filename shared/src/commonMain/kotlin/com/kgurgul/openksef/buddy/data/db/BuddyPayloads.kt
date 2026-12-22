@@ -20,8 +20,10 @@ import com.kgurgul.openksef.buddy.data.BuddyStorageUnavailableException
 import com.kgurgul.openksef.buddy.domain.BuddyInvoice
 import com.kgurgul.openksef.buddy.domain.BuddyInvoiceKind
 import com.kgurgul.openksef.buddy.domain.DocumentPayment
+import com.kgurgul.openksef.buddy.domain.DocumentStatus
 import com.kgurgul.openksef.buddy.domain.LocalDecision
 import com.kgurgul.openksef.buddy.domain.OverdueRepeat
+import com.kgurgul.openksef.buddy.domain.PaymentDataProblem
 import com.kgurgul.openksef.buddy.domain.ReminderSettings
 import com.kgurgul.openksef.domain.money.Money
 import kotlin.time.Instant
@@ -60,6 +62,10 @@ internal data class InvoicePayload(
     val partiallyPaid: Boolean = false,
     val paymentDate: String? = null,
     val correctedKsefNumber: String? = null,
+    val partiallyPaidMinor: Long? = null,
+    val problems: List<String> = emptyList(),
+    val documentStatus: String = "LOADED",
+    val parserVersion: Int = 0,
 )
 
 @Serializable
@@ -68,6 +74,8 @@ internal data class DecisionPayload(
     val markedPaidAt: String? = null,
     val customReminders: List<String> = emptyList(),
     val autoRemindersOff: Boolean = false,
+    val manualDueDate: String? = null,
+    val ignoredAt: String? = null,
 )
 
 @Serializable
@@ -97,6 +105,10 @@ internal fun BuddyInvoice.toPayload() =
         partiallyPaid = payment.partiallyPaid,
         paymentDate = payment.paymentDate?.toString(),
         correctedKsefNumber = correctedKsefNumber,
+        partiallyPaidMinor = payment.partiallyPaidAmount?.minorUnits,
+        problems = payment.problems.map { it.name }.sorted(),
+        documentStatus = documentStatus.name,
+        parserVersion = parserVersion,
     )
 
 internal fun InvoicePayload.toDomain() =
@@ -118,8 +130,21 @@ internal fun InvoicePayload.toDomain() =
                 paidInFull = paidInFull,
                 partiallyPaid = partiallyPaid,
                 paymentDate = paymentDate?.let(LocalDate::parse),
+                partiallyPaidAmount = partiallyPaidMinor?.let(::Money),
+                // Nieznany problem z nowszej wersji: traktujemy jak sprzeczne dane.
+                problems =
+                    problems
+                        .map { name ->
+                            PaymentDataProblem.entries.firstOrNull { it.name == name }
+                                ?: PaymentDataProblem.CONFLICTING_FLAGS
+                        }
+                        .toSet(),
             ),
         correctedKsefNumber = correctedKsefNumber,
+        documentStatus =
+            DocumentStatus.entries.firstOrNull { it.name == documentStatus }
+                ?: DocumentStatus.UNSUPPORTED,
+        parserVersion = parserVersion,
     )
 
 internal fun LocalDecision.toPayload() =
@@ -127,6 +152,8 @@ internal fun LocalDecision.toPayload() =
         markedPaidAt = markedPaidAt?.toString(),
         customReminders = customReminders.map { it.toString() },
         autoRemindersOff = autoRemindersOff,
+        manualDueDate = manualDueDate?.toString(),
+        ignoredAt = ignoredAt?.toString(),
     )
 
 internal fun DecisionPayload.toDomain() =
@@ -134,6 +161,8 @@ internal fun DecisionPayload.toDomain() =
         markedPaidAt = markedPaidAt?.let(Instant::parse),
         customReminders = customReminders.map(LocalDateTime::parse),
         autoRemindersOff = autoRemindersOff,
+        manualDueDate = manualDueDate?.let(LocalDate::parse),
+        ignoredAt = ignoredAt?.let(Instant::parse),
     )
 
 internal fun ReminderSettings.toPayload() =

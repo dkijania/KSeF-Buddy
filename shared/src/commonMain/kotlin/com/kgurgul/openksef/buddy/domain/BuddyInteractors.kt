@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 
 /**
@@ -117,6 +118,13 @@ class UpdateInvoiceDecisionInteractor(
             Params
 
         data class SetAutoReminders(override val localId: String, val enabled: Boolean) : Params
+
+        /** Ręczny termin przypomnień „Sprawdź dokument”; null usuwa. */
+        data class SetManualDueDate(override val localId: String, val date: LocalDate?) : Params
+
+        data class Ignore(override val localId: String) : Params
+
+        data class Unignore(override val localId: String) : Params
     }
 
     override val dispatcher = dispatchersProvider.io
@@ -138,6 +146,12 @@ class UpdateInvoiceDecisionInteractor(
                 store.setAutoRemindersOff(params.localId, off = !params.enabled)
                 if (!params.enabled) notifier.cancel(params.localId)
             }
+            is Params.SetManualDueDate -> store.setManualDueDate(params.localId, params.date)
+            is Params.Ignore -> {
+                store.setIgnored(params.localId, calendar.now())
+                notifier.cancel(params.localId)
+            }
+            is Params.Unignore -> store.setIgnored(params.localId, null)
         }
     }
 }

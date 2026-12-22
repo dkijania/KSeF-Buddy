@@ -222,7 +222,7 @@ val appModule = module {
     factoryOf(::UpdateInvoiceDecisionInteractor)
     factoryOf(::CheckInvoiceReminderInteractor)
     viewModel {
-        BuddyListViewModel(get(), get(), get(), get(), get(), get(), get(), getOrNull())
+        BuddyListViewModel(get(), get(), get(), get(), get(), get(), get(), get(), getOrNull())
     }
     viewModel { params ->
         BuddyDetailViewModel(params.get(), get(), get(), get(), get(), get(), get(), getOrNull())

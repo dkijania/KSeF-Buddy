@@ -194,4 +194,23 @@ class BuddyInteractorsTest {
         assertEquals(null, store.decisions.value["local-1"])
         assertEquals(2, notifier.cancelled.size)
     }
+
+    @Test
+    fun ignoreAndManualDueDate_areLocalDecisions() = runTest {
+        import()
+
+        update(UpdateInvoiceDecisionInteractor.Params.Ignore("local-1"))
+        assertEquals(calendar.now(), store.decisions.value["local-1"]?.ignoredAt)
+        assertEquals(listOf("local-1"), notifier.cancelled)
+
+        update(UpdateInvoiceDecisionInteractor.Params.Unignore("local-1"))
+        assertEquals(null, store.decisions.value["local-1"])
+
+        update(
+            UpdateInvoiceDecisionInteractor.Params.SetManualDueDate("local-1", TODAY.plusDays(5))
+        )
+        assertEquals(TODAY.plusDays(5), store.decisions.value["local-1"]?.manualDueDate)
+        update(UpdateInvoiceDecisionInteractor.Params.SetManualDueDate("local-1", null))
+        assertEquals(null, store.decisions.value["local-1"])
+    }
 }
