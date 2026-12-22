@@ -276,6 +276,7 @@
     <string name="buddy_profile_theme_light">Jasny</string>
     <string name="buddy_profile_theme_dark">Ciemny</string>
     <string name="buddy_profile_accent">Kolor</string>
+    <string name="buddy_profile_view_mode">Faktury na start</string>
     <string name="buddy_accent_blue">Niebieski</string>
     <string name="buddy_accent_teal">Morski</string>
     <string name="buddy_accent_green">Zielony</string>
@@ -387,4 +388,15 @@
     <string name="buddy_production_confirm_body">Produkcja to prawdziwe faktury Twojej firmy. Buddy tylko je czyta: nic nie wysyła i nie zmienia w KSeF. Token z uprawnieniem do odczytu faktur wpisz wyłącznie na tym telefonie. Do prób używaj środowiska TEST z danymi fikcyjnymi.</string>
     <string name="buddy_production_confirm_ok">Tak, produkcja</string>
     <string name="buddy_production_confirm_cancel">Zostań przy obecnym</string>
+    <!-- Ekran powitalny (pierwsze uruchomienie) -->
+    <string name="buddy_welcome_title">Cześć! Jestem Skarbek</string>
+    <string name="buddy_welcome_subtitle">Smoki pilnują skarbów, a ja pilnuję terminów płatności Twoich faktur zakupowych z KSeF. Zanim zaczniemy, dwie krótkie sprawy.</string>
+    <string name="buddy_welcome_name_question">Jak mam się do Ciebie zwracać?</string>
+    <string name="buddy_welcome_name_hint">Imię albo pseudonim. Zostaje tylko na tym telefonie, możesz pominąć.</string>
+    <string name="buddy_welcome_view_question">Jak chcesz widzieć faktury?</string>
+    <string name="buddy_welcome_view_list_body">Kafelki od najpilniejszych: po terminie, dziś, wkrótce.</string>
+    <string name="buddy_welcome_view_calendar_body">Miesiąc z kropkami w dniach, w których mija termin płatności.</string>
+    <string name="buddy_welcome_change_later">Zmienisz to w każdej chwili w profilu albo przełącznikiem nad listą.</string>
+    <string name="buddy_welcome_start">Zaczynamy</string>
+    <string name="buddy_welcome_start_named">Zaczynamy, %1$s</string>
 </resources>

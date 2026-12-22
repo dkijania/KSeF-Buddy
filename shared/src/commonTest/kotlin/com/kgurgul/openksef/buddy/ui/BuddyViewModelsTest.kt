@@ -27,6 +27,7 @@ import com.kgurgul.openksef.buddy.data.InMemoryBuddyInvoiceStore
 import com.kgurgul.openksef.buddy.domain.AccentColor
 import com.kgurgul.openksef.buddy.domain.BuddyAppearance
 import com.kgurgul.openksef.buddy.domain.BuddySection
+import com.kgurgul.openksef.buddy.domain.BuddyViewMode
 import com.kgurgul.openksef.buddy.domain.CalendarRange
 import com.kgurgul.openksef.buddy.domain.CheckInvoiceReminderInteractor
 import com.kgurgul.openksef.buddy.domain.DeleteBuddyDataInteractor
@@ -52,7 +53,6 @@ import com.kgurgul.openksef.buddy.ui.list.BuddyListEvent
 import com.kgurgul.openksef.buddy.ui.list.BuddyListUiState
 import com.kgurgul.openksef.buddy.ui.list.BuddyListViewModel
 import com.kgurgul.openksef.buddy.ui.list.BuddyUndo
-import com.kgurgul.openksef.buddy.ui.list.BuddyViewMode
 import com.kgurgul.openksef.buddy.ui.settings.BuddyReminderSettingsViewModel
 import com.kgurgul.openksef.common.TestDispatchersProvider
 import com.kgurgul.openksef.common.UiText
@@ -766,6 +766,25 @@ class BuddyViewModelsTest {
 
         viewModel.onViewModeChange(BuddyViewMode.LIST)
         assertNull(viewModel.uiState.value.calendar)
+    }
+
+    @Test
+    fun list_viewModeAndRange_areSavedForNextLaunch() = runTest {
+        val first = listViewModel()
+        backgroundScope.launch { first.uiState.collect {} }
+        first.uiState.first { !it.isLoading && !it.isImporting }
+        first.onViewModeChange(BuddyViewMode.CALENDAR)
+        first.onCalendarRangeChange(CalendarRange.WEEK)
+
+        assertEquals(BuddyViewMode.CALENDAR, appearanceStore.appearance.value.viewMode)
+        assertEquals(CalendarRange.WEEK, appearanceStore.appearance.value.calendarRange)
+
+        // Ponowne uruchomienie: nowy ViewModel startuje w zapisanym widoku.
+        val next = listViewModel()
+        backgroundScope.launch { next.uiState.collect {} }
+        val state = next.uiState.first { !it.isLoading && !it.isImporting }
+        assertEquals(BuddyViewMode.CALENDAR, state.viewMode)
+        assertEquals(CalendarRange.WEEK, state.calendar!!.model.range)
     }
 
     @Test

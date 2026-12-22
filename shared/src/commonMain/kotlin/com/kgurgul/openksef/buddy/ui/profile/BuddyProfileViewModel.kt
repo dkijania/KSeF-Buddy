@@ -24,6 +24,7 @@ import com.kgurgul.openksef.buddy.domain.AccentColor
 import com.kgurgul.openksef.buddy.domain.BuddyAppearance
 import com.kgurgul.openksef.buddy.domain.BuddyAppearanceStore
 import com.kgurgul.openksef.buddy.domain.BuddySessionCloser
+import com.kgurgul.openksef.buddy.domain.BuddyViewMode
 import com.kgurgul.openksef.buddy.domain.DeleteBuddyDataInteractor
 import com.kgurgul.openksef.buddy.domain.LogoutBuddyInteractor
 import com.kgurgul.openksef.buddy.domain.ThemeMode
@@ -57,6 +58,8 @@ data class BuddyProfileUiState(
     val isClosingSession: Boolean = false,
     /** Praca w tle sama łączy się z KSeF zapamiętanym tokenem. */
     val automaticSync: Boolean = false,
+    /** Widok faktur zapamiętany na następne uruchomienia. */
+    val viewMode: BuddyViewMode = BuddyViewMode.LIST,
 ) {
     val isDemo: Boolean
         get() = environment == BuddyEnvironment.DEMO
@@ -102,6 +105,7 @@ class BuddyProfileViewModel(
                     showLogoutConfirmation = flags.showLogoutConfirmation,
                     isClosingSession = flags.isClosingSession,
                     automaticSync = appearance.automaticSync,
+                    viewMode = appearance.viewMode,
                 )
             }
             .stateIn(
@@ -121,6 +125,10 @@ class BuddyProfileViewModel(
 
     fun onThemeModeSelect(mode: ThemeMode) {
         viewModelScope.launch { appearanceStore.update { it.copy(themeMode = mode) } }
+    }
+
+    fun onViewModeSelect(mode: BuddyViewMode) {
+        viewModelScope.launch { appearanceStore.update { it.copy(viewMode = mode) } }
     }
 
     fun onAccentSelect(accent: AccentColor) {

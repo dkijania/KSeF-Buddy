@@ -294,7 +294,7 @@ private fun DayCell(
         modifier =
             modifier
                 .padding(2.dp)
-                .height(56.dp)
+                .height(62.dp)
                 .then(
                     if (isSelected) Modifier.background(colors.secondaryContainer, shape)
                     else Modifier
@@ -311,11 +311,14 @@ private fun DayCell(
         )
         Spacer(Modifier.height(4.dp))
         Row(
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             day.invoices.take(MAX_DOTS).forEach { assessment ->
-                Box(Modifier.size(6.dp).background(sectionColor(assessment.section), CircleShape))
+                Box(
+                    Modifier.size(DOT_SIZE)
+                        .background(sectionColor(assessment.section), CircleShape)
+                )
             }
             if (day.invoices.size > MAX_DOTS) {
                 Text(
@@ -331,8 +334,11 @@ private fun DayCell(
                 imageVector = Icons.Filled.Notifications,
                 contentDescription = null,
                 tint = colors.primary,
-                modifier = Modifier.size(12.dp),
+                modifier = Modifier.size(14.dp),
             )
         }
     }
 }
+
+/** Kropka statusu faktury w dniu kalendarza: wyraźna, ale trzy mieszczą się w wąskiej kolumnie. */
+private val DOT_SIZE = 10.dp

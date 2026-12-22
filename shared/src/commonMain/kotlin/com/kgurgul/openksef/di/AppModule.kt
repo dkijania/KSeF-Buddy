@@ -74,6 +74,7 @@ import com.kgurgul.openksef.buddy.ui.detail.BuddyDetailViewModel
 import com.kgurgul.openksef.buddy.ui.list.BuddyListViewModel
 import com.kgurgul.openksef.buddy.ui.profile.BuddyProfileViewModel
 import com.kgurgul.openksef.buddy.ui.settings.BuddyReminderSettingsViewModel
+import com.kgurgul.openksef.buddy.ui.welcome.BuddyWelcomeViewModel
 import com.kgurgul.openksef.common.DefaultDispatchersProvider
 import com.kgurgul.openksef.common.IDispatchersProvider
 import com.kgurgul.openksef.data.SessionEventBus
@@ -331,6 +332,7 @@ val appModule = module {
         BuddyDetailViewModel(params.get(), get(), get(), get(), get(), get(), get(), getOrNull())
     }
     viewModelOf(::BuddyReminderSettingsViewModel)
+    viewModelOf(::BuddyWelcomeViewModel)
     viewModel {
         BuddyAboutViewModel(
             getOrNull<BuddyAppInfo>() ?: BuddyAppInfo(),

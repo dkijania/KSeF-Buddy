@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kgurgul.openksef.buddy.domain.BuddySection
+import com.kgurgul.openksef.buddy.domain.BuddyViewMode
 import com.kgurgul.openksef.buddy.domain.CalendarRange
 import com.kgurgul.openksef.buddy.domain.SyncProblem
 import com.kgurgul.openksef.buddy.ui.BuddyTopBar

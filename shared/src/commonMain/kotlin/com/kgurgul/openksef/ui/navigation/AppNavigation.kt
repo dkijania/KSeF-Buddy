@@ -47,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -60,6 +61,7 @@ import com.kgurgul.openksef.buddy.data.BuddyDebugActions
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
 import com.kgurgul.openksef.buddy.data.BuddyProfile
 import com.kgurgul.openksef.buddy.data.BuddyProfileProvider
+import com.kgurgul.openksef.buddy.domain.BuddyAppearanceStore
 import com.kgurgul.openksef.buddy.ui.BuddyDeepLinks
 import com.kgurgul.openksef.buddy.ui.LocalOpenBuddyAbout
 import com.kgurgul.openksef.buddy.ui.about.BuddyAboutScreen
@@ -73,6 +75,8 @@ import com.kgurgul.openksef.buddy.ui.profile.BuddyProfileScreen
 import com.kgurgul.openksef.buddy.ui.profile.BuddyProfileViewModel
 import com.kgurgul.openksef.buddy.ui.settings.BuddyReminderSettingsScreen
 import com.kgurgul.openksef.buddy.ui.settings.BuddyReminderSettingsViewModel
+import com.kgurgul.openksef.buddy.ui.welcome.BuddyWelcomeScreen
+import com.kgurgul.openksef.buddy.ui.welcome.BuddyWelcomeViewModel
 import com.kgurgul.openksef.common.ObserveAsEvents
 import com.kgurgul.openksef.ui.invoicedetail.InvoiceDetailScreen
 import com.kgurgul.openksef.ui.invoicedetail.InvoiceDetailViewModel
@@ -135,15 +139,35 @@ import org.koin.core.parameter.parametersOf
 /** „O aplikacji”: wersja, licencja, diagnostyka i dziennik synchronizacji. */
 @Serializable data object BuddyAboutKey : NavKey
 
+/** Pierwsze uruchomienie: imię i widok faktur, przed logowaniem. */
+@Serializable data object BuddyWelcomeKey : NavKey
+
 @Composable
 fun AppNavigation() {
-    val backStack = remember { mutableStateListOf<Any>(LoginKey(autoLogin = true)) }
-
-    val mainViewModel = koinViewModel<MainViewModel>()
-
     // Ścieżka Buddy: faktury z KSeF po zalogowaniu; lokalne demo tylko w buildzie debug.
     val koin = getKoin()
     val isBuddyAvailable = remember { koin.getOrNull<BuddyInvoiceSource>() != null }
+    val appearanceStore = koinInject<BuddyAppearanceStore>()
+    // Decyzja po odczycie pliku ustawień, żeby powitanie nie mignęło osobie, która je już widziała.
+    val showWelcome by
+        produceState<Boolean?>(initialValue = null) {
+            value = isBuddyAvailable && !appearanceStore.current().welcomeDone
+        }
+    val startWithWelcome = showWelcome ?: return
+    AppNavigationContent(isBuddyAvailable = isBuddyAvailable, startWithWelcome = startWithWelcome)
+}
+
+@Composable
+private fun AppNavigationContent(isBuddyAvailable: Boolean, startWithWelcome: Boolean) {
+    val backStack = remember {
+        mutableStateListOf<Any>(
+            if (startWithWelcome) BuddyWelcomeKey else LoginKey(autoLogin = true)
+        )
+    }
+
+    val mainViewModel = koinViewModel<MainViewModel>()
+
+    val koin = getKoin()
     val isBuddyDemoAvailable = remember { koin.getOrNull<BuddyDebugActions>() != null }
     val buddyProfiles = koinInject<BuddyProfileProvider>()
     val navigationScope = rememberCoroutineScope()
@@ -188,6 +212,15 @@ fun AppNavigation() {
                 ),
             entryProvider =
                 entryProvider {
+                    entry<BuddyWelcomeKey> {
+                        BuddyWelcomeScreen(
+                            viewModel = koinViewModel<BuddyWelcomeViewModel>(),
+                            onFinished = {
+                                backStack.clear()
+                                backStack.add(LoginKey(autoLogin = true))
+                            },
+                        )
+                    }
                     entry<LoginKey> { key ->
                         val viewModel =
                             koinViewModel<LoginViewModel> { parametersOf(key.autoLogin) }

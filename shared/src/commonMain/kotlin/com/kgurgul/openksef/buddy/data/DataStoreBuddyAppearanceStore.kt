@@ -25,12 +25,16 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.kgurgul.openksef.buddy.domain.AccentColor
 import com.kgurgul.openksef.buddy.domain.BuddyAppearance
 import com.kgurgul.openksef.buddy.domain.BuddyAppearanceStore
+import com.kgurgul.openksef.buddy.domain.BuddyViewMode
+import com.kgurgul.openksef.buddy.domain.CalendarRange
 import com.kgurgul.openksef.buddy.domain.ThemeMode
 import com.kgurgul.openksef.data.local.dataStorePath
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import okio.Path.Companion.toPath
@@ -53,6 +57,15 @@ class DataStoreBuddyAppearanceStore(
             .catch { emit(BuddyAppearance()) }
             .stateIn(scope, SharingStarted.Eagerly, BuddyAppearance())
 
+    override suspend fun current(): BuddyAppearance =
+        try {
+            dataStore.data.first().toAppearance()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            BuddyAppearance()
+        }
+
     override suspend fun update(transform: (BuddyAppearance) -> BuddyAppearance) {
         dataStore.edit { prefs ->
             val updated = transform(prefs.toAppearance())
@@ -61,6 +74,9 @@ class DataStoreBuddyAppearanceStore(
             prefs[THEME] = updated.themeMode.name
             prefs[ACCENT] = updated.accent.name
             prefs[AUTO_SYNC] = updated.automaticSync
+            prefs[VIEW_MODE] = updated.viewMode.name
+            prefs[CALENDAR_RANGE] = updated.calendarRange.name
+            prefs[WELCOME_DONE] = updated.welcomeDone
         }
     }
 
@@ -70,6 +86,9 @@ class DataStoreBuddyAppearanceStore(
             themeMode = enumOrDefault(this[THEME], ThemeMode.SYSTEM),
             accent = enumOrDefault(this[ACCENT], AccentColor.BLUE),
             automaticSync = this[AUTO_SYNC] == true,
+            viewMode = enumOrDefault(this[VIEW_MODE], BuddyViewMode.LIST),
+            calendarRange = enumOrDefault(this[CALENDAR_RANGE], CalendarRange.MONTH),
+            welcomeDone = this[WELCOME_DONE] == true,
         )
 
     private companion object {
@@ -77,6 +96,9 @@ class DataStoreBuddyAppearanceStore(
         val THEME = stringPreferencesKey("buddy_theme_mode")
         val ACCENT = stringPreferencesKey("buddy_accent")
         val AUTO_SYNC = booleanPreferencesKey("buddy_automatic_sync")
+        val VIEW_MODE = stringPreferencesKey("buddy_view_mode")
+        val CALENDAR_RANGE = stringPreferencesKey("buddy_calendar_range")
+        val WELCOME_DONE = booleanPreferencesKey("buddy_welcome_done")
 
         inline fun <reified T : Enum<T>> enumOrDefault(value: String?, default: T): T =
             enumValues<T>().firstOrNull { it.name == value } ?: default

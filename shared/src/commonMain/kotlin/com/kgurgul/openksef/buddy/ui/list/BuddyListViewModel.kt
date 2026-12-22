@@ -29,6 +29,7 @@ import com.kgurgul.openksef.buddy.domain.BuddyNotifier
 import com.kgurgul.openksef.buddy.domain.BuddyReminderRefresher
 import com.kgurgul.openksef.buddy.domain.BuddySection
 import com.kgurgul.openksef.buddy.domain.BuddySyncStateStore
+import com.kgurgul.openksef.buddy.domain.BuddyViewMode
 import com.kgurgul.openksef.buddy.domain.CalendarBuilder
 import com.kgurgul.openksef.buddy.domain.CalendarModel
 import com.kgurgul.openksef.buddy.domain.CalendarRange
@@ -77,11 +78,6 @@ import org.jetbrains.compose.resources.StringResource
 data class BuddySectionUi(val section: BuddySection, val items: List<InvoiceAssessment>) {
     val count: Int
         get() = items.size
-}
-
-enum class BuddyViewMode {
-    LIST,
-    CALENDAR,
 }
 
 /**
@@ -177,7 +173,7 @@ class BuddyListViewModel(
     private val notifier: BuddyNotifier,
     source: BuddyInvoiceSource,
     private val calendar: BuddyCalendar,
-    appearanceStore: BuddyAppearanceStore,
+    private val appearanceStore: BuddyAppearanceStore,
     private val debugActions: BuddyDebugActions?,
     private val reminderRefresher: BuddyReminderRefresher? = null,
 ) : ViewModel() {
@@ -189,7 +185,10 @@ class BuddyListViewModel(
         val ignoredExpanded: Boolean = false,
     )
 
-    /** Wybór widoku; [anchor] null oznacza okres z dzisiejszym dniem. */
+    /**
+     * Wybór widoku; [anchor] null oznacza okres z dzisiejszym dniem. [mode] i [range] pochodzą z
+     * zapisanego wyglądu (zostają po ponownym uruchomieniu), reszta tylko na czas ekranu.
+     */
     private data class ViewSelection(
         val mode: BuddyViewMode = BuddyViewMode.LIST,
         val range: CalendarRange = CalendarRange.MONTH,
@@ -200,6 +199,10 @@ class BuddyListViewModel(
 
     private val isImporting = MutableStateFlow(false)
     private val selection = MutableStateFlow(ViewSelection())
+    private val selectionWithPreferences =
+        combine(selection, appearanceStore.appearance) { current, appearance ->
+            current.copy(mode = appearance.viewMode, range = appearance.calendarRange)
+        }
     private val flags =
         MutableStateFlow(Flags(notificationsAllowed = notifier.canPostNotifications()))
     private val readAttempt = MutableStateFlow(0)
@@ -225,12 +228,13 @@ class BuddyListViewModel(
         }
 
     val uiState: StateFlow<BuddyListUiState> =
-        combine(storeRead, isImporting, selection, flagsWithName, syncStateStore.state) {
-                read,
-                importing,
-                selection,
-                (flags, userName),
-                sync ->
+        combine(
+                storeRead,
+                isImporting,
+                selectionWithPreferences,
+                flagsWithName,
+                syncStateStore.state,
+            ) { read, importing, selection, (flags, userName), sync ->
                 val assessments = (read as? StoreRead.Data)?.assessments ?: emptyList()
                 staticState.copy(
                     sections =
@@ -283,12 +287,13 @@ class BuddyListViewModel(
         import(announce = false)
     }
 
+    /** Wybór zapisany w ustawieniach: po ponownym uruchomieniu zostaje ten sam widok. */
     fun onViewModeChange(mode: BuddyViewMode) {
-        selection.update { it.copy(mode = mode) }
+        viewModelScope.launch { appearanceStore.update { it.copy(viewMode = mode) } }
     }
 
     fun onCalendarRangeChange(range: CalendarRange) {
-        selection.update { it.copy(range = range) }
+        viewModelScope.launch { appearanceStore.update { it.copy(calendarRange = range) } }
     }
 
     fun onPreviousPeriodClick() {
@@ -318,7 +323,12 @@ class BuddyListViewModel(
         selection.update { current ->
             val anchor = current.anchor ?: calendar.today()
             current.copy(
-                anchor = CalendarBuilder.shift(anchor, current.range, steps),
+                anchor =
+                    CalendarBuilder.shift(
+                        anchor,
+                        appearanceStore.appearance.value.calendarRange,
+                        steps,
+                    ),
                 selectedDate = null,
                 isSelectionSet = true,
             )

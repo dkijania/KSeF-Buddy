@@ -37,6 +37,12 @@ enum class AccentColor {
     ORANGE,
 }
 
+/** Jak pokazać faktury na pierwszej zakładce. */
+enum class BuddyViewMode {
+    LIST,
+    CALENDAR,
+}
+
 /**
  * Wygląd i sposób zwracania się do użytkowniczki. Dotyczy telefonu, nie profilu KSeF, i nie zawiera
  * danych faktur.
@@ -44,12 +50,18 @@ enum class AccentColor {
  * @property name imię lub pseudonim do powitania; pusty, gdy nie podano
  * @property automaticSync praca w tle może sama łączyć się z KSeF zapamiętanym tokenem; inaczej
  *   dane odświeżają się po otwarciu aplikacji
+ * @property viewMode lista albo kalendarz; zapamiętany wybór, także z ekranu powitalnego
+ * @property calendarRange zakres kalendarza (tydzień, dwa tygodnie, miesiąc)
+ * @property welcomeDone ekran powitalny już przejrzany (imię i widok wybrane albo pominięte)
  */
 data class BuddyAppearance(
     val name: String = "",
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val accent: AccentColor = AccentColor.BLUE,
     val automaticSync: Boolean = false,
+    val viewMode: BuddyViewMode = BuddyViewMode.LIST,
+    val calendarRange: CalendarRange = CalendarRange.MONTH,
+    val welcomeDone: Boolean = false,
 ) {
     companion object {
         const val MAX_NAME_LENGTH = 30
@@ -71,7 +83,11 @@ data class BuddyAppearance(
 }
 
 interface BuddyAppearanceStore {
+    /** Do UI; przed odczytem pliku to wartość domyślna. */
     val appearance: StateFlow<BuddyAppearance>
+
+    /** Zapisany wygląd, po odczycie pliku (np. decyzja o ekranie powitalnym). */
+    suspend fun current(): BuddyAppearance = appearance.value
 
     suspend fun update(transform: (BuddyAppearance) -> BuddyAppearance)
 

@@ -25,6 +25,7 @@ import com.kgurgul.openksef.buddy.data.InMemoryBuddyInvoiceStore
 import com.kgurgul.openksef.buddy.domain.AccentColor
 import com.kgurgul.openksef.buddy.domain.BuddyAppearance
 import com.kgurgul.openksef.buddy.domain.BuddySessionCloser
+import com.kgurgul.openksef.buddy.domain.BuddyViewMode
 import com.kgurgul.openksef.buddy.domain.DeleteBuddyDataInteractor
 import com.kgurgul.openksef.buddy.domain.InMemoryBuddyAppearanceStore
 import com.kgurgul.openksef.buddy.domain.InMemoryBuddyNotificationLog
@@ -97,6 +98,18 @@ class BuddyProfileViewModelTest {
             sessionCloser = sessionCloser,
             source = FakeBuddySource(profile = profile),
         )
+
+    @Test
+    fun viewModeSelect_isSavedAsStartView() = runTest {
+        val viewModel = viewModel()
+        backgroundScope.launch { viewModel.uiState.collect {} }
+
+        viewModel.onViewModeSelect(BuddyViewMode.CALENDAR)
+        advanceUntilIdle()
+
+        assertEquals(BuddyViewMode.CALENDAR, appearanceStore.appearance.value.viewMode)
+        assertEquals(BuddyViewMode.CALENDAR, viewModel.uiState.value.viewMode)
+    }
 
     @Test
     fun initialState_showsSavedAppearanceAndEnvironment() = runTest {

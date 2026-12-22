@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kgurgul.openksef.buddy.data.BuddyEnvironment
 import com.kgurgul.openksef.buddy.domain.AccentColor
+import com.kgurgul.openksef.buddy.domain.BuddyViewMode
 import com.kgurgul.openksef.buddy.domain.ThemeMode
 import com.kgurgul.openksef.buddy.ui.BuddyTopBar
 import com.kgurgul.openksef.buddy.ui.DeleteDataDialog
@@ -121,7 +122,10 @@ import openksef.shared.generated.resources.buddy_profile_theme_system
 import openksef.shared.generated.resources.buddy_profile_title
 import openksef.shared.generated.resources.buddy_profile_token_guide
 import openksef.shared.generated.resources.buddy_profile_token_hint
+import openksef.shared.generated.resources.buddy_profile_view_mode
 import openksef.shared.generated.resources.buddy_profile_you
+import openksef.shared.generated.resources.buddy_view_calendar
+import openksef.shared.generated.resources.buddy_view_list
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -150,6 +154,7 @@ fun BuddyProfileScreen(
                 onNameChange = viewModel::onNameChange,
                 onThemeModeSelect = viewModel::onThemeModeSelect,
                 onAccentSelect = viewModel::onAccentSelect,
+                onViewModeSelect = viewModel::onViewModeSelect,
                 onChangeTokenClick = viewModel::onChangeTokenClick,
                 onTokenGuideClick = onTokenGuideClick,
                 onDeleteDataClick = viewModel::onDeleteDataClick,
@@ -167,6 +172,7 @@ data class BuddyProfileActions(
     val onNameChange: (String) -> Unit = {},
     val onThemeModeSelect: (ThemeMode) -> Unit = {},
     val onAccentSelect: (AccentColor) -> Unit = {},
+    val onViewModeSelect: (BuddyViewMode) -> Unit = {},
     val onChangeTokenClick: () -> Unit = {},
     val onTokenGuideClick: () -> Unit = {},
     val onDeleteDataClick: () -> Unit = {},
@@ -224,6 +230,12 @@ fun BuddyProfileScreen(
                     modifier = Modifier.padding(top = 8.dp),
                 )
                 AccentSelector(uiState.accent, actions.onAccentSelect)
+                Text(
+                    stringResource(Res.string.buddy_profile_view_mode),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                ViewModeSelector(uiState.viewMode, actions.onViewModeSelect)
             }
             SectionCard(title = stringResource(Res.string.buddy_profile_account)) {
                 Text(
@@ -429,6 +441,30 @@ private fun ThemeModeSelector(selected: ThemeMode, onSelect: (ThemeMode) -> Unit
                                 ThemeMode.SYSTEM -> Res.string.buddy_profile_theme_system
                                 ThemeMode.LIGHT -> Res.string.buddy_profile_theme_light
                                 ThemeMode.DARK -> Res.string.buddy_profile_theme_dark
+                            }
+                        )
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ViewModeSelector(selected: BuddyViewMode, onSelect: (BuddyViewMode) -> Unit) {
+    val modes = BuddyViewMode.entries
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        modes.forEachIndexed { index, mode ->
+            SegmentedButton(
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+                onClick = { onSelect(mode) },
+                selected = mode == selected,
+                label = {
+                    Text(
+                        stringResource(
+                            when (mode) {
+                                BuddyViewMode.LIST -> Res.string.buddy_view_list
+                                BuddyViewMode.CALENDAR -> Res.string.buddy_view_calendar
                             }
                         )
                     )

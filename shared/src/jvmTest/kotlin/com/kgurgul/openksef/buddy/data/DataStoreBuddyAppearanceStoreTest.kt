@@ -21,6 +21,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.kgurgul.openksef.buddy.domain.AccentColor
 import com.kgurgul.openksef.buddy.domain.BuddyAppearance
+import com.kgurgul.openksef.buddy.domain.BuddyViewMode
+import com.kgurgul.openksef.buddy.domain.CalendarRange
 import com.kgurgul.openksef.buddy.domain.ThemeMode
 import java.io.File
 import kotlin.test.AfterTest
@@ -63,10 +65,24 @@ class DataStoreBuddyAppearanceStoreTest {
         val firstScope = newScope()
         val first = DataStoreBuddyAppearanceStore(dataStore(firstScope), firstScope)
         first.update {
-            it.copy(name = "  Ola\n", themeMode = ThemeMode.DARK, accent = AccentColor.PINK)
+            it.copy(
+                name = "  Ola\n",
+                themeMode = ThemeMode.DARK,
+                accent = AccentColor.PINK,
+                viewMode = BuddyViewMode.CALENDAR,
+                calendarRange = CalendarRange.WEEK,
+                welcomeDone = true,
+            )
         }
         val expected =
-            BuddyAppearance(name = "Ola", themeMode = ThemeMode.DARK, accent = AccentColor.PINK)
+            BuddyAppearance(
+                name = "Ola",
+                themeMode = ThemeMode.DARK,
+                accent = AccentColor.PINK,
+                viewMode = BuddyViewMode.CALENDAR,
+                calendarRange = CalendarRange.WEEK,
+                welcomeDone = true,
+            )
         assertEquals(expected, first.appearance.first { it == expected })
         // DataStore pozwala na jedną instancję na plik: najpierw zamykamy pierwszą.
         firstScope.coroutineContext.job.cancelAndJoin()
@@ -74,6 +90,8 @@ class DataStoreBuddyAppearanceStoreTest {
         val secondScope = newScope()
         val second = DataStoreBuddyAppearanceStore(dataStore(secondScope), secondScope)
         assertEquals(expected, withTimeout(10_000) { second.appearance.first { it == expected } })
+        // Odczyt do decyzji o ekranie powitalnym czyta plik, nie wartość domyślną.
+        assertEquals(expected, second.current())
 
         second.reset()
         assertEquals(BuddyAppearance(), second.appearance.first { it == BuddyAppearance() })
@@ -94,5 +112,7 @@ class DataStoreBuddyAppearanceStoreTest {
 
         assertEquals(ThemeMode.SYSTEM, appearance.themeMode)
         assertEquals(AccentColor.BLUE, appearance.accent)
+        assertEquals(BuddyViewMode.LIST, appearance.viewMode)
+        assertEquals(false, store.current().welcomeDone)
     }
 }
