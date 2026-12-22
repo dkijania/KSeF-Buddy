@@ -146,7 +146,7 @@ fun TokenGuideScreen(onClose: () -> Unit) {
             }
             PageIndicator(count = PAGES.size, current = pagerState.currentPage)
             Text(
-                text = stringResource(Res.string.buddy_token_guide_disclaimer),
+                text = rememberLinkedText(stringResource(Res.string.buddy_token_guide_disclaimer)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -225,7 +225,7 @@ private fun GuidePageContent(page: GuidePage, index: Int) {
             modifier = Modifier.padding(top = 4.dp),
         )
         Text(
-            text = stringResource(page.body),
+            text = rememberLinkedText(stringResource(page.body)),
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 16.dp),
