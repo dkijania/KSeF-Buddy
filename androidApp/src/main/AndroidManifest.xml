@@ -7,8 +7,9 @@
     <!-- KSeF Buddy: lokalne przypomnienia o terminach płatności (Android 13+ pyta o zgodę). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!--
-        Przypomnienia w tle działają na WorkManager bez usługi pierwszoplanowej i bez dokładnych
-        alarmów. Biblioteka dokłada to uprawnienie dla zadań pierwszoplanowych, których nie używamy.
+        Przypomnienia w tle działają na WorkManager i alarmie setAndAllowWhileIdle, bez usługi
+        pierwszoplanowej i bez uprawnienia do dokładnych alarmów. Biblioteka dokłada to uprawnienie
+        dla zadań pierwszoplanowych, których nie używamy.
     -->
     <uses-permission
         android:name="android.permission.FOREGROUND_SERVICE"
@@ -33,6 +34,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Alarm na godzinę przypomnienia (bez danych faktur w intencji). -->
+        <receiver
+            android:name="com.kgurgul.openksef.buddy.background.BuddyReminderAlarmReceiver"
+            android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

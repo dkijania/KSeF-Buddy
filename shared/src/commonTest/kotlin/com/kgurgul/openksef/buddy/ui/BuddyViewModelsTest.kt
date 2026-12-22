@@ -128,6 +128,8 @@ class BuddyViewModelsTest {
     private fun observe(from: BuddyInvoiceStore = store) =
         ObserveBuddyInvoicesInteractor(dispatchers, from, classifier, calendar)
 
+    private var refreshRequests = 0
+
     private fun listViewModel(
         debugActions: BuddyDebugActions? = source,
         from: BuddyInvoiceStore = store,
@@ -154,6 +156,7 @@ class BuddyViewModelsTest {
             calendar = calendar,
             appearanceStore = appearanceStore,
             debugActions = debugActions,
+            reminderRefresher = { refreshRequests++ },
         )
 
     private fun detailViewModel(localId: String, debugActions: BuddyDebugActions? = source) =
@@ -262,10 +265,15 @@ class BuddyViewModelsTest {
         backgroundScope.launch { viewModel.uiState.collect {} }
         assertFalse(viewModel.uiState.first { !it.isLoading }.notificationsAllowed)
 
+        assertEquals(0, refreshRequests)
         notifier.allowed = true
         viewModel.onNotificationStatusCheck()
 
         assertTrue(viewModel.uiState.value.notificationsAllowed)
+        // Zgoda udzielona: plan przypomnień przeliczony od razu, nie po godzinie.
+        assertEquals(1, refreshRequests)
+        viewModel.onNotificationStatusCheck()
+        assertEquals(1, refreshRequests)
     }
 
     @Test

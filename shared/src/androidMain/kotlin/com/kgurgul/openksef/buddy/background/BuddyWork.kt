@@ -16,7 +16,11 @@
 
 package com.kgurgul.openksef.buddy.background
 
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -34,9 +38,16 @@ import com.kgurgul.openksef.buddy.domain.BuddyBackgroundScheduler
 import com.kgurgul.openksef.buddy.domain.BuddyReminderCoordinator
 import com.kgurgul.openksef.buddy.domain.DeliverDueRemindersInteractor
 import com.kgurgul.openksef.buddy.domain.RescheduleRemindersInteractor
+import com.kgurgul.openksef.common.KsefLogger
+import com.kgurgul.openksef.common.toSafeLogDescription
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.Koin
 import org.koin.mp.KoinPlatform
 
@@ -46,13 +57,17 @@ import org.koin.mp.KoinPlatform
  * - okresowe sprawdzanie przypomnień (co około godzinę, bez sieci),
  * - jednorazowe sprawdzenie na godzinę najbliższego przypomnienia.
  *
- * Bez usługi pierwszoplanowej i bez uprawnienia do dokładnych alarmów, więc Android może zadania
- * opóźnić (Doze, oszczędzanie baterii). Zadania przetrwają restart telefonu. W danych zadań nie ma
- * żadnych informacji o fakturach.
+ * Samo zadanie WorkManager przy zablokowanym telefonie (Doze) bywa odkładane nawet o godzinę.
+ * Dlatego na godzinę przypomnienia ustawiamy też alarm systemowy `setAndAllowWhileIdle`: działa w
+ * Doze, nie wymaga uprawnienia do dokładnych alarmów, a Android może go przesunąć najwyżej o kilka
+ * minut. Zadanie WorkManager zostaje jako zapas i przetrwa restart telefonu (alarm nie). W danych
+ * zadań i alarmu nie ma żadnych informacji o fakturach.
  */
 class WorkManagerBuddyScheduler(context: Context) : BuddyBackgroundScheduler {
 
-    private val workManager = WorkManager.getInstance(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val workManager = WorkManager.getInstance(appContext)
+    private val alarmManager = appContext.getSystemService(AlarmManager::class.java)
 
     override fun ensurePeriodicWork() {
         workManager.enqueueUniquePeriodicWork(
@@ -79,22 +94,65 @@ class WorkManagerBuddyScheduler(context: Context) : BuddyBackgroundScheduler {
                 .setInitialDelay(delay.inWholeMilliseconds, TimeUnit.MILLISECONDS)
                 .build(),
         )
+        if (delay > Duration.ZERO) {
+            alarmManager?.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                System.currentTimeMillis() + delay.inWholeMilliseconds,
+                alarmIntent(),
+            )
+        } else {
+            alarmManager?.cancel(alarmIntent())
+        }
     }
 
     override fun cancelReminderCheck() {
         workManager.cancelUniqueWork(WORK_REMINDER_NEXT)
+        alarmManager?.cancel(alarmIntent())
     }
 
     override fun cancelAll() {
         workManager.cancelUniqueWork(WORK_SYNC_PERIODIC)
         workManager.cancelUniqueWork(WORK_REMINDERS_PERIODIC)
-        workManager.cancelUniqueWork(WORK_REMINDER_NEXT)
+        cancelReminderCheck()
     }
+
+    private fun alarmIntent(): PendingIntent =
+        PendingIntent.getBroadcast(
+            appContext,
+            ALARM_REQUEST_CODE,
+            Intent(appContext, BuddyReminderAlarmReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
     companion object {
         const val WORK_SYNC_PERIODIC = "buddy-sync-periodic"
         const val WORK_REMINDERS_PERIODIC = "buddy-reminders-periodic"
         const val WORK_REMINDER_NEXT = "buddy-reminder-next"
+        private const val ALARM_REQUEST_CODE = 4_201
+    }
+}
+
+/**
+ * Alarm na godzinę przypomnienia: sprawdza i wysyła przypomnienia od razu, w ramach krótkiego
+ * czasu, jaki system daje odbiornikowi. Na końcu ustawia kolejny alarm (przez przeplanowanie).
+ */
+class BuddyReminderAlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            try {
+                withTimeoutOrNull(ALARM_WORK_TIMEOUT_MS) {
+                    runBuddyWork { koin -> koin.get<DeliverDueRemindersInteractor>().invoke(Unit) }
+                }
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    private companion object {
+        /** System daje odbiornikowi około 10 s; zostawiamy zapas. */
+        const val ALARM_WORK_TIMEOUT_MS = 8_000L
     }
 }
 
@@ -134,7 +192,9 @@ private suspend fun runBuddyWork(work: suspend (Koin) -> Unit): ListenableWorker
         throw e
     } catch (_: BuddyStorageUnavailableException) {
         ListenableWorker.Result.success()
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        // Tylko typ błędu, bez treści (mogłaby zawierać dane faktur).
+        KsefLogger.w { "Buddy background work: ${e.toSafeLogDescription()}" }
         ListenableWorker.Result.retry()
     }
 }

@@ -324,6 +324,7 @@ val appModule = module {
             get(),
             get(),
             getOrNull(),
+            get<BuddyReminderCoordinator>(),
         )
     }
     viewModel { params ->

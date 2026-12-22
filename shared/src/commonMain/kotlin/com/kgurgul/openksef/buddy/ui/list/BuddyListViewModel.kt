@@ -26,6 +26,7 @@ import com.kgurgul.openksef.buddy.domain.BuddyAppearanceStore
 import com.kgurgul.openksef.buddy.domain.BuddyBackgroundPolicy
 import com.kgurgul.openksef.buddy.domain.BuddyCalendar
 import com.kgurgul.openksef.buddy.domain.BuddyNotifier
+import com.kgurgul.openksef.buddy.domain.BuddyReminderRefresher
 import com.kgurgul.openksef.buddy.domain.BuddySection
 import com.kgurgul.openksef.buddy.domain.BuddySyncStateStore
 import com.kgurgul.openksef.buddy.domain.CalendarBuilder
@@ -178,6 +179,7 @@ class BuddyListViewModel(
     private val calendar: BuddyCalendar,
     appearanceStore: BuddyAppearanceStore,
     private val debugActions: BuddyDebugActions?,
+    private val reminderRefresher: BuddyReminderRefresher? = null,
 ) : ViewModel() {
 
     /** Drobne przełączniki ekranu zebrane razem. */
@@ -368,7 +370,11 @@ class BuddyListViewModel(
 
     /** Po powrocie na ekran i po odpowiedzi na prośbę o zgodę: sprawdź, czy alerty dotrą. */
     fun onNotificationStatusCheck() {
-        flags.update { it.copy(notificationsAllowed = notifier.canPostNotifications()) }
+        val allowed = notifier.canPostNotifications()
+        val wasAllowed = flags.value.notificationsAllowed
+        flags.update { it.copy(notificationsAllowed = allowed) }
+        // Zgoda właśnie udzielona: przypomnienia, które już przypadły, idą od razu.
+        if (allowed && !wasAllowed) reminderRefresher?.refresh()
     }
 
     /** Dane bez udanego odświeżenia od dawna; przed pierwszą próbą nie straszymy. */

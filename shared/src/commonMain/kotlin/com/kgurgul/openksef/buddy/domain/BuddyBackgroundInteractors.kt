@@ -28,12 +28,16 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.minus
@@ -124,7 +128,10 @@ class DeliverDueRemindersInteractor(
 
     override val dispatcher = dispatchersProvider.io
 
-    override suspend fun doWork(params: Unit): DeliveryOutcome {
+    // Alarm i zadanie WorkManager mogą ruszyć w tej samej chwili: jedno doręczenie naraz.
+    override suspend fun doWork(params: Unit): DeliveryOutcome = deliveryLock.withLock { deliver() }
+
+    private suspend fun deliver(): DeliveryOutcome {
         val now = calendar.nowLocal()
         log.prune(now.date.minus(BuddyBackgroundPolicy.LOG_RETENTION_DAYS, DateTimeUnit.DAY))
         val pending = finder.snapshot(now).pending
@@ -151,6 +158,10 @@ class DeliverDueRemindersInteractor(
 
         log.markDelivered(pending.map { BuddyBackgroundPolicy.eventKey(it.reminder) }, now.date)
         return DeliveryOutcome(notifiedLocalIds = perInvoice.map { it.reminder.localId }.toSet())
+    }
+
+    private companion object {
+        val deliveryLock = Mutex()
     }
 }
 
@@ -283,10 +294,17 @@ class BackgroundSyncInteractor(
     }
 }
 
+/** Prośba o natychmiastowe przeliczenie planu przypomnień, np. po udzieleniu zgody. */
+fun interface BuddyReminderRefresher {
+    fun refresh()
+}
+
 /**
  * Działa w procesie aplikacji: po każdej zmianie faktur, decyzji lub ustawień przelicza najbliższe
  * sprawdzenie przypomnień. Dzięki temu nowe własne przypomnienie, zapłata czy zmiana godziny od
- * razu zmieniają plan pracy w tle.
+ * razu zmieniają plan pracy w tle. [refresh] wymusza przeliczenie bez zmiany danych: zgoda na
+ * powiadomienia udzielona po imporcie nie jest zmianą danych, a bez tego dzisiejsze przypomnienie
+ * czekałoby na zadanie okresowe (do około godziny).
  */
 @OptIn(FlowPreview::class)
 class BuddyReminderCoordinator(
@@ -295,11 +313,24 @@ class BuddyReminderCoordinator(
     private val reschedule: RescheduleRemindersInteractor,
     private val scheduler: BuddyBackgroundScheduler,
     private val scope: CoroutineScope,
-) {
+) : BuddyReminderRefresher {
+    private val refreshRequests = MutableStateFlow(0)
+
+    override fun refresh() {
+        refreshRequests.update { it + 1 }
+    }
+
     fun start() {
         scheduler.ensurePeriodicWork()
         scope.launch {
-            combine(store.invoices, store.decisions, settingsStore.settings) { _, _, _ -> Unit }
+            combine(
+                    store.invoices,
+                    store.decisions,
+                    settingsStore.settings,
+                    refreshRequests,
+                ) { _, _, _, _ ->
+                    Unit
+                }
                 .debounce(RESCHEDULE_DEBOUNCE_MS)
                 .catch { e -> reportBackgroundFailure(e) }
                 .collectLatest {

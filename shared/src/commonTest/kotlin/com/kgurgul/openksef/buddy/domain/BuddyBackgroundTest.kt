@@ -363,6 +363,27 @@ class BuddyBackgroundTest {
     }
 
     @Test
+    fun coordinator_refreshAfterPermissionGranted_checksDueRemindersImmediately() = runTest {
+        // Demo z telefonu: faktury zaimportowane, przypomnienie z 9:00 już przypadło, ale zgody
+        // jeszcze nie było, więc plan wskazał dopiero przyszłe przypomnienie.
+        addInvoice(1)
+        setNow(dueDate)
+        notifier.allowed = false
+        val coordinator =
+            BuddyReminderCoordinator(store, settingsStore, reschedule, scheduler, backgroundScope)
+        coordinator.start()
+        advanceTimeBy(1_000)
+        assertTrue(scheduler.delays.none { it == Duration.ZERO })
+
+        // Zgoda udzielona: bez zmiany danych przeliczenie musi zajść i tak.
+        notifier.allowed = true
+        coordinator.refresh()
+        advanceTimeBy(1_000)
+
+        assertEquals(Duration.ZERO, scheduler.delays.last())
+    }
+
+    @Test
     fun deleteData_clearsLogAndSyncState() = runTest {
         addInvoice(1)
         setNow(dueDate)
