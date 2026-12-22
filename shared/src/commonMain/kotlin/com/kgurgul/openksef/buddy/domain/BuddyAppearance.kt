@@ -42,11 +42,14 @@ enum class AccentColor {
  * danych faktur.
  *
  * @property name imię lub pseudonim do powitania; pusty, gdy nie podano
+ * @property automaticSync praca w tle może sama łączyć się z KSeF zapamiętanym tokenem; inaczej
+ *   dane odświeżają się po otwarciu aplikacji
  */
 data class BuddyAppearance(
     val name: String = "",
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val accent: AccentColor = AccentColor.BLUE,
+    val automaticSync: Boolean = false,
 ) {
     companion object {
         const val MAX_NAME_LENGTH = 30

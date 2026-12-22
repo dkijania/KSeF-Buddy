@@ -25,6 +25,7 @@ import androidx.room.RoomDatabase
 import androidx.room.RoomDatabaseConstructor
 import androidx.room.TypeConverters
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.kgurgul.openksef.buddy.data.db.BuddyAuditEntity
 import com.kgurgul.openksef.buddy.data.db.BuddyDao
 import com.kgurgul.openksef.buddy.data.db.BuddyDecisionEntity
 import com.kgurgul.openksef.buddy.data.db.BuddyInvoiceEntity
@@ -45,16 +46,19 @@ const val DATABASE_FILE_NAME = "openksef.db"
             BuddyReminderSettingsEntity::class,
             BuddyNotificationEventEntity::class,
             BuddySyncStateEntity::class,
+            BuddyAuditEntity::class,
         ],
-    version = 4,
+    version = 5,
     // 1 -> 2: seller bank account and EU buyer identification of templates.
     // 2 -> 3: KSeF Buddy tables (only adds tables; no destructive migration).
     // 3 -> 4: KSeF Buddy notification log and sync state (only adds tables).
+    // 4 -> 5: KSeF Buddy sync details column (default '{}') and audit table (only adds).
     autoMigrations =
         [
             AutoMigration(from = 1, to = 2),
             AutoMigration(from = 2, to = 3),
             AutoMigration(from = 3, to = 4),
+            AutoMigration(from = 4, to = 5),
         ],
 )
 @TypeConverters(InvoiceTemplateItemConverter::class)

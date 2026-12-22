@@ -19,19 +19,36 @@ package com.kgurgul.openksef.di
 // Zmodyfikowano na potrzeby KSeF Buddy (2026). Zob. NOTICE.
 
 import com.kgurgul.openksef.buddy.data.BuddyCipher
+import com.kgurgul.openksef.buddy.data.BuddyDemoSource
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceStore
+import com.kgurgul.openksef.buddy.data.BuddyProfileProvider
 import com.kgurgul.openksef.buddy.data.DataStoreBuddyAppearanceStore
+import com.kgurgul.openksef.buddy.data.DataStoreBuddyProfileProvider
+import com.kgurgul.openksef.buddy.data.RoomBuddyAuditLog
 import com.kgurgul.openksef.buddy.data.RoomBuddyInvoiceStore
 import com.kgurgul.openksef.buddy.data.RoomBuddyNotificationLog
 import com.kgurgul.openksef.buddy.data.RoomBuddySyncStateStore
 import com.kgurgul.openksef.buddy.data.RoomReminderSettingsStore
 import com.kgurgul.openksef.buddy.data.createBuddyAppearanceDataStore
+import com.kgurgul.openksef.buddy.data.createBuddyProfileDataStore
 import com.kgurgul.openksef.buddy.data.defaultBuddyCipher
+import com.kgurgul.openksef.buddy.data.ksef.BuddyCredentialsProvider
+import com.kgurgul.openksef.buddy.data.ksef.BuddyKsefGateway
+import com.kgurgul.openksef.buddy.data.ksef.BuddyKsefSession
+import com.kgurgul.openksef.buddy.data.ksef.BuddySourceRouter
+import com.kgurgul.openksef.buddy.data.ksef.KsefApiBuddyGateway
+import com.kgurgul.openksef.buddy.data.ksef.KsefBuddySource
+import com.kgurgul.openksef.buddy.data.ksef.KsefSyncEngine
+import com.kgurgul.openksef.buddy.data.ksef.RepositoryBuddyKsefSession
+import com.kgurgul.openksef.buddy.data.ksef.TokenStoreCredentialsProvider
 import com.kgurgul.openksef.buddy.domain.BackgroundSyncInteractor
+import com.kgurgul.openksef.buddy.domain.BuddyAppInfo
 import com.kgurgul.openksef.buddy.domain.BuddyAppearanceStore
+import com.kgurgul.openksef.buddy.domain.BuddyAuditLog
 import com.kgurgul.openksef.buddy.domain.BuddyBackgroundScheduler
 import com.kgurgul.openksef.buddy.domain.BuddyCalendar
+import com.kgurgul.openksef.buddy.domain.BuddyCredentialsForgetter
 import com.kgurgul.openksef.buddy.domain.BuddyNotificationLog
 import com.kgurgul.openksef.buddy.domain.BuddyNotifier
 import com.kgurgul.openksef.buddy.domain.BuddyReminderCoordinator
@@ -42,6 +59,7 @@ import com.kgurgul.openksef.buddy.domain.DeleteBuddyDataInteractor
 import com.kgurgul.openksef.buddy.domain.DeliverDueRemindersInteractor
 import com.kgurgul.openksef.buddy.domain.DueReminderFinder
 import com.kgurgul.openksef.buddy.domain.ImportBuddyInvoicesInteractor
+import com.kgurgul.openksef.buddy.domain.LogoutBuddyInteractor
 import com.kgurgul.openksef.buddy.domain.ObserveBuddyInvoicesInteractor
 import com.kgurgul.openksef.buddy.domain.PaymentClassifier
 import com.kgurgul.openksef.buddy.domain.ReminderPlanner
@@ -51,6 +69,7 @@ import com.kgurgul.openksef.buddy.domain.UpdateInvoiceDecisionInteractor
 import com.kgurgul.openksef.buddy.domain.defaultBuddyBackgroundScheduler
 import com.kgurgul.openksef.buddy.domain.defaultBuddyNotifier
 import com.kgurgul.openksef.buddy.ui.BuddyDeepLinks
+import com.kgurgul.openksef.buddy.ui.about.BuddyAboutViewModel
 import com.kgurgul.openksef.buddy.ui.detail.BuddyDetailViewModel
 import com.kgurgul.openksef.buddy.ui.list.BuddyListViewModel
 import com.kgurgul.openksef.buddy.ui.profile.BuddyProfileViewModel
@@ -182,7 +201,9 @@ val appModule = module {
 
     // ViewModels
     viewModelOf(::MainViewModel)
-    viewModel { params -> LoginViewModel(params.get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { params ->
+        LoginViewModel(params.get(), get(), get(), get(), get(), get(), get(), get())
+    }
     viewModelOf(::InvoiceListViewModel)
     viewModel { params -> InvoiceDetailViewModel(params.get(), get(), get(), get(), get()) }
     viewModelOf(::SendInvoiceViewModel)
@@ -207,18 +228,47 @@ val appModule = module {
     single { ReminderPlanner() }
     single { get<AppDatabase>().buddyDao() }
     single<BuddyCipher> { defaultBuddyCipher() }
-    // Profil wynika ze źródła faktur (demo albo KSeF); bez źródła ścieżka Buddy jest niedostępna.
-    single { get<BuddyInvoiceSource>().profile }
-    single { RoomBuddyInvoiceStore(get(), get(), get()) } bind BuddyInvoiceStore::class
-    single<ReminderSettingsStore> {
-        RoomReminderSettingsStore(get(), get(), get(), CoroutineScope(SupervisorJob()))
+    // Aktywny profil (demo albo firma zalogowana tokenem); magazyny czytają dane tego profilu.
+    single<BuddyProfileProvider> {
+        DataStoreBuddyProfileProvider(
+            createBuddyProfileDataStore(),
+            CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        )
     }
-    single<BuddyNotificationLog> { RoomBuddyNotificationLog(get(), get(), get()) }
+    single { RoomBuddyInvoiceStore(get(), get(), get<BuddyProfileProvider>()) } bind
+        BuddyInvoiceStore::class
+    single<ReminderSettingsStore> {
+        RoomReminderSettingsStore(
+            get(),
+            get(),
+            get<BuddyProfileProvider>(),
+            CoroutineScope(SupervisorJob()),
+        )
+    }
+    single<BuddyNotificationLog> {
+        RoomBuddyNotificationLog(get(), get(), get<BuddyProfileProvider>())
+    }
     single<BuddySyncStateStore> {
-        RoomBuddySyncStateStore(get(), get(), get(), CoroutineScope(SupervisorJob()))
+        RoomBuddySyncStateStore(
+            get(),
+            get(),
+            get<BuddyProfileProvider>(),
+            CoroutineScope(SupervisorJob()),
+        )
+    }
+    single<BuddyAuditLog> { RoomBuddyAuditLog(get(), get(), get()) }
+    // Synchronizacja z KSeF: poświadczenia oddzielone od logiki synchronizacji.
+    single<BuddyCredentialsProvider> { TokenStoreCredentialsProvider(get()) }
+    single<BuddyKsefSession> { RepositoryBuddyKsefSession(get(), get(), get(), get(), get()) }
+    single<BuddyKsefGateway> { KsefApiBuddyGateway(get(), get(), get()) }
+    single { KsefSyncEngine(get(), get(), get(), get(), get()) }
+    single { KsefBuddySource(get(), get(), get(), get()) }
+    // Źródło dla aktywnego profilu: demo (tylko debug, z modułu wariantu) albo KSeF.
+    single<BuddyInvoiceSource> {
+        BuddySourceRouter(get(), getOrNull(BuddyDemoSource), get<KsefBuddySource>())
     }
     single<BuddyBackgroundScheduler> { defaultBuddyBackgroundScheduler() }
-    factoryOf(::DueReminderFinder)
+    factory { DueReminderFinder(get(), get(), get(), get(), get(), get()) }
     factoryOf(::DeliverDueRemindersInteractor)
     factoryOf(::RescheduleRemindersInteractor)
     factoryOf(::BackgroundSyncInteractor)
@@ -235,7 +285,31 @@ val appModule = module {
     single { BuddyDeepLinks() }
     factoryOf(::ObserveBuddyInvoicesInteractor)
     factoryOf(::ImportBuddyInvoicesInteractor)
-    factoryOf(::DeleteBuddyDataInteractor)
+    factory {
+        DeleteBuddyDataInteractor(
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get<BuddyProfileProvider>(),
+            get<BuddyAuditLog>(),
+            get<BuddyCalendar>(),
+        )
+    }
+    factory {
+        val tokenStore = get<TokenStore>()
+        LogoutBuddyInteractor(
+            get(),
+            BuddyCredentialsForgetter { tokenStore.clear() },
+            get(),
+            get(),
+            get(),
+            get(),
+        )
+    }
     factoryOf(::UpdateInvoiceDecisionInteractor)
     factoryOf(::CheckInvoiceReminderInteractor)
     viewModel {
@@ -256,5 +330,16 @@ val appModule = module {
         BuddyDetailViewModel(params.get(), get(), get(), get(), get(), get(), get(), getOrNull())
     }
     viewModelOf(::BuddyReminderSettingsViewModel)
-    viewModelOf(::BuddyProfileViewModel)
+    viewModel {
+        BuddyAboutViewModel(
+            getOrNull<BuddyAppInfo>() ?: BuddyAppInfo(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+        )
+    }
+    viewModel { BuddyProfileViewModel(get(), get(), get(), get(), get<LogoutBuddyInteractor>()) }
 }

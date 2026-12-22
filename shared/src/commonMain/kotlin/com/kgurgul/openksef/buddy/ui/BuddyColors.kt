@@ -43,8 +43,8 @@ fun themeAccent(accent: AccentColor): ThemeAccent =
 const val SOON_DAYS = 3
 
 /**
- * Kolor statusu niezależny od akcentu: czerwony po terminie, pomarańczowy dziś i wkrótce, akcent
- * dla dalszych terminów, bursztynowy do sprawdzenia, zielony dla zapłaconych, szary dla
+ * Stonowany kolor statusu niezależny od akcentu: czerwony po terminie, pomarańczowy dziś i wkrótce,
+ * akcent dla dalszych terminów, bursztynowy do sprawdzenia, zielony dla zapłaconych, szary dla
  * zignorowanych.
  */
 @Composable
@@ -56,15 +56,15 @@ fun statusTone(section: BuddySection, dueLabel: DueLabel? = null): StatusTone {
         return StatusTone(Color(container), Color(content))
     }
     return when (section) {
-        BuddySection.OVERDUE -> tone(0xFFFFE1DE to 0xFFB3261E, 0xFF5C1A1A to 0xFFFFB4AB)
+        BuddySection.OVERDUE -> tone(0xFFFBE7E5 to 0xFF9E3B34, 0xFF4A2725 to 0xFFF0B8B2)
         BuddySection.TO_PAY ->
             if (dueLabel.isSoon()) {
-                tone(0xFFFFE0C7 to 0xFF9A4500, 0xFF5A2D00 to 0xFFFFB77C)
+                tone(0xFFFBEBDD to 0xFF8A5420, 0xFF4A3524 to 0xFFF0C9A4)
             } else {
                 StatusTone(scheme.primaryContainer, scheme.onPrimaryContainer)
             }
-        BuddySection.TO_CHECK -> tone(0xFFFFF0C2 to 0xFF7A5900, 0xFF4D3A00 to 0xFFFFDF8F)
-        BuddySection.PAID -> tone(0xFFDDF5E5 to 0xFF1B6B3A, 0xFF143D25 to 0xFF9BDDB2)
+        BuddySection.TO_CHECK -> tone(0xFFFBF3DC to 0xFF6E5A1E, 0xFF453B22 to 0xFFEADBA6)
+        BuddySection.PAID -> tone(0xFFE3F1E7 to 0xFF2F6B45, 0xFF23392B to 0xFFAED5BA)
         BuddySection.IGNORED -> StatusTone(scheme.surfaceVariant, scheme.onSurfaceVariant)
     }
 }

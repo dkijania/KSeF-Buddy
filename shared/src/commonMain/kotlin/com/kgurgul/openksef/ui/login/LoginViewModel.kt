@@ -20,6 +20,11 @@ package com.kgurgul.openksef.ui.login
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kgurgul.openksef.buddy.data.BuddyProfileProvider
+import com.kgurgul.openksef.buddy.data.InMemoryBuddyProfileProvider
+import com.kgurgul.openksef.buddy.data.ksef.BuddyKsefException
+import com.kgurgul.openksef.buddy.data.ksef.ksefProfile
+import com.kgurgul.openksef.buddy.data.ksef.mapKsefError
 import com.kgurgul.openksef.common.KsefLogger
 import com.kgurgul.openksef.common.UiText
 import com.kgurgul.openksef.common.toSafeLogDescription
@@ -79,6 +84,8 @@ class LoginViewModel(
     private val persistCredentialsInteractor: PersistCredentialsInteractor,
     private val isBiometricAvailableInteractor: IsBiometricAvailableInteractor,
     private val authenticateBiometricInteractor: AuthenticateBiometricInteractor,
+    /** Aktywny profil KSeF Buddy: po zalogowaniu dane i synchronizacja należą do tej firmy. */
+    private val buddyProfiles: BuddyProfileProvider = InMemoryBuddyProfileProvider(null),
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LoginUiState())
@@ -216,11 +223,24 @@ class LoginViewModel(
                                 state.requireBiometrics && state.biometricsAvailable,
                         )
                     )
+                    buddyProfiles.activate(ksefProfile(state.environment, nip))
                     _uiState.update { it.copy(isLoading = false) }
                     eventChannel.send(LoginEvent.LoginSuccess)
                 }
                 .onFailure { e ->
                     KsefLogger.e { "Login failed: ${e.toSafeLogDescription()}" }
+                    // Bez internetu zapamiętana firma otwiera zapisane dane: lista i przypomnienia
+                    // działają offline, synchronizacja pokaże błąd sieci.
+                    val profile = ksefProfile(state.environment, nip)
+                    if (
+                        mapKsefError(e).kind == BuddyKsefException.Kind.NETWORK &&
+                            state.rememberCredentials &&
+                            buddyProfiles.current() == profile
+                    ) {
+                        _uiState.update { it.copy(isLoading = false) }
+                        eventChannel.send(LoginEvent.LoginSuccess)
+                        return@launch
+                    }
                     _uiState.update {
                         it.copy(
                             isLoading = false,

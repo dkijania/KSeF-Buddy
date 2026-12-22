@@ -37,10 +37,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -55,6 +57,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -76,12 +79,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kgurgul.openksef.buddy.data.BuddyEnvironment
 import com.kgurgul.openksef.buddy.domain.AccentColor
 import com.kgurgul.openksef.buddy.domain.ThemeMode
+import com.kgurgul.openksef.buddy.ui.BuddyTopBar
 import com.kgurgul.openksef.buddy.ui.DeleteDataDialog
 import com.kgurgul.openksef.buddy.ui.list.initialOf
 import com.kgurgul.openksef.buddy.ui.resolve
 import com.kgurgul.openksef.buddy.ui.themeAccent
 import com.kgurgul.openksef.common.ObserveAsEvents
-import com.kgurgul.openksef.ui.components.PrimaryTopAppBar
 import openksef.shared.generated.resources.Res
 import openksef.shared.generated.resources.buddy_accent_blue
 import openksef.shared.generated.resources.buddy_accent_green
@@ -90,6 +93,9 @@ import openksef.shared.generated.resources.buddy_accent_pink
 import openksef.shared.generated.resources.buddy_accent_purple
 import openksef.shared.generated.resources.buddy_accent_teal
 import openksef.shared.generated.resources.buddy_action_delete_data
+import openksef.shared.generated.resources.buddy_dialog_cancel
+import openksef.shared.generated.resources.buddy_logout_body
+import openksef.shared.generated.resources.buddy_logout_title
 import openksef.shared.generated.resources.buddy_profile_about_you
 import openksef.shared.generated.resources.buddy_profile_accent
 import openksef.shared.generated.resources.buddy_profile_account
@@ -98,11 +104,16 @@ import openksef.shared.generated.resources.buddy_profile_change_token
 import openksef.shared.generated.resources.buddy_profile_data
 import openksef.shared.generated.resources.buddy_profile_data_hint
 import openksef.shared.generated.resources.buddy_profile_env_demo
+import openksef.shared.generated.resources.buddy_profile_env_ksef_demo
 import openksef.shared.generated.resources.buddy_profile_env_production
 import openksef.shared.generated.resources.buddy_profile_env_test
 import openksef.shared.generated.resources.buddy_profile_login_with_token
+import openksef.shared.generated.resources.buddy_profile_logout
+import openksef.shared.generated.resources.buddy_profile_logout_hint
 import openksef.shared.generated.resources.buddy_profile_name_hint
 import openksef.shared.generated.resources.buddy_profile_name_label
+import openksef.shared.generated.resources.buddy_profile_sync_hint
+import openksef.shared.generated.resources.buddy_profile_sync_title
 import openksef.shared.generated.resources.buddy_profile_theme
 import openksef.shared.generated.resources.buddy_profile_theme_dark
 import openksef.shared.generated.resources.buddy_profile_theme_light
@@ -119,6 +130,7 @@ fun BuddyProfileScreen(
     viewModel: BuddyProfileViewModel,
     onOpenLogin: () -> Unit,
     onTokenGuideClick: () -> Unit,
+    onLoggedOut: () -> Unit = onOpenLogin,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -127,6 +139,7 @@ fun BuddyProfileScreen(
             is BuddyProfileEvent.ShowMessage ->
                 snackbarHostState.showSnackbar(event.message.resolve())
             BuddyProfileEvent.OpenLogin -> onOpenLogin()
+            BuddyProfileEvent.LoggedOut -> onLoggedOut()
         }
     }
     BuddyProfileScreen(
@@ -142,6 +155,10 @@ fun BuddyProfileScreen(
                 onDeleteDataClick = viewModel::onDeleteDataClick,
                 onDeleteDataConfirm = viewModel::onDeleteDataConfirm,
                 onDeleteDataDismiss = viewModel::onDeleteDataDismiss,
+                onAutomaticSyncChange = viewModel::onAutomaticSyncChange,
+                onLogoutClick = viewModel::onLogoutClick,
+                onLogoutConfirm = viewModel::onLogoutConfirm,
+                onLogoutDismiss = viewModel::onLogoutDismiss,
             ),
     )
 }
@@ -155,6 +172,10 @@ data class BuddyProfileActions(
     val onDeleteDataClick: () -> Unit = {},
     val onDeleteDataConfirm: () -> Unit = {},
     val onDeleteDataDismiss: () -> Unit = {},
+    val onAutomaticSyncChange: (Boolean) -> Unit = {},
+    val onLogoutClick: () -> Unit = {},
+    val onLogoutConfirm: () -> Unit = {},
+    val onLogoutDismiss: () -> Unit = {},
 )
 
 @Composable
@@ -164,7 +185,7 @@ fun BuddyProfileScreen(
     actions: BuddyProfileActions,
 ) {
     Scaffold(
-        topBar = { PrimaryTopAppBar(title = stringResource(Res.string.buddy_profile_title)) },
+        topBar = { BuddyTopBar(title = stringResource(Res.string.buddy_profile_title)) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(
@@ -231,6 +252,46 @@ fun BuddyProfileScreen(
                         modifier = Modifier.padding(start = 8.dp),
                     )
                 }
+                if (!uiState.isDemo) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                stringResource(Res.string.buddy_profile_sync_title),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                            Text(
+                                stringResource(Res.string.buddy_profile_sync_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = uiState.automaticSync,
+                            onCheckedChange = actions.onAutomaticSyncChange,
+                            modifier = Modifier.padding(start = 12.dp),
+                        )
+                    }
+                    Text(
+                        stringResource(Res.string.buddy_profile_logout_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    OutlinedButton(
+                        onClick = actions.onLogoutClick,
+                        enabled = !uiState.isClosingSession,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
+                        Text(
+                            stringResource(Res.string.buddy_profile_logout),
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                }
             }
             SectionCard(title = stringResource(Res.string.buddy_profile_data)) {
                 Text(
@@ -260,6 +321,23 @@ fun BuddyProfileScreen(
         DeleteDataDialog(
             onConfirm = actions.onDeleteDataConfirm,
             onDismiss = actions.onDeleteDataDismiss,
+        )
+    }
+    if (uiState.showLogoutConfirmation) {
+        AlertDialog(
+            onDismissRequest = actions.onLogoutDismiss,
+            title = { Text(stringResource(Res.string.buddy_logout_title)) },
+            text = { Text(stringResource(Res.string.buddy_logout_body)) },
+            confirmButton = {
+                TextButton(onClick = actions.onLogoutConfirm) {
+                    Text(stringResource(Res.string.buddy_profile_logout))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = actions.onLogoutDismiss) {
+                    Text(stringResource(Res.string.buddy_dialog_cancel))
+                }
+            },
         )
     }
 }
@@ -303,6 +381,7 @@ private fun ProfileHeader(uiState: BuddyProfileUiState) {
                         when (uiState.environment) {
                             BuddyEnvironment.DEMO -> Res.string.buddy_profile_env_demo
                             BuddyEnvironment.TEST -> Res.string.buddy_profile_env_test
+                            BuddyEnvironment.KSEF_DEMO -> Res.string.buddy_profile_env_ksef_demo
                             BuddyEnvironment.PRODUCTION -> Res.string.buddy_profile_env_production
                         }
                     ),

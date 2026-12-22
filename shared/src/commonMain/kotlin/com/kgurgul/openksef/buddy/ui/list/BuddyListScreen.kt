@@ -64,35 +64,30 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kgurgul.openksef.buddy.domain.BuddyCalendar
 import com.kgurgul.openksef.buddy.domain.BuddySection
 import com.kgurgul.openksef.buddy.domain.CalendarRange
+import com.kgurgul.openksef.buddy.domain.SyncProblem
+import com.kgurgul.openksef.buddy.ui.BuddyTopBar
 import com.kgurgul.openksef.buddy.ui.DeleteDataDialog
+import com.kgurgul.openksef.buddy.ui.StatusTone
 import com.kgurgul.openksef.buddy.ui.StorageUnavailableCard
-import com.kgurgul.openksef.buddy.ui.formatDateTime
 import com.kgurgul.openksef.buddy.ui.rememberNotificationPermissionRequester
 import com.kgurgul.openksef.buddy.ui.rememberOpenNotificationSettings
 import com.kgurgul.openksef.buddy.ui.resolve
 import com.kgurgul.openksef.buddy.ui.sectionTitle
 import com.kgurgul.openksef.buddy.ui.statusTone
 import com.kgurgul.openksef.common.ObserveAsEvents
-import com.kgurgul.openksef.ui.components.PrimaryTopAppBar
-import kotlin.time.Instant
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.toLocalDateTime
 import openksef.shared.generated.resources.Res
 import openksef.shared.generated.resources.buddy_action_enable_notifications
 import openksef.shared.generated.resources.buddy_action_repeat_import
 import openksef.shared.generated.resources.buddy_action_simulate_invoice
 import openksef.shared.generated.resources.buddy_action_undo
-import openksef.shared.generated.resources.buddy_data_stale
 import openksef.shared.generated.resources.buddy_greeting
 import openksef.shared.generated.resources.buddy_greeting_name
 import openksef.shared.generated.resources.buddy_greeting_subtitle
-import openksef.shared.generated.resources.buddy_last_refresh
-import openksef.shared.generated.resources.buddy_last_refresh_never
 import openksef.shared.generated.resources.buddy_notifications_off_body
 import openksef.shared.generated.resources.buddy_notifications_off_title
 import openksef.shared.generated.resources.buddy_sample_data_banner
@@ -112,6 +107,7 @@ import org.jetbrains.compose.resources.stringResource
 fun BuddyListScreen(
     viewModel: BuddyListViewModel,
     onInvoiceClick: (localId: String) -> Unit,
+    onOpenLogin: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -144,6 +140,7 @@ fun BuddyListScreen(
                     if (result == SnackbarResult.ActionPerformed) viewModel.onUndoClick(event.undo)
                 }
             }
+            BuddyListEvent.OpenLogin -> onOpenLogin()
         }
     }
 
@@ -179,6 +176,9 @@ fun BuddyListScreen(
                 onSwipeIgnore = viewModel::onSwipeIgnore,
                 onSwipeRestore = viewModel::onSwipeRestore,
                 onIgnoredSectionToggle = viewModel::onIgnoredSectionToggle,
+                onInitialReviewConfirm = viewModel::onInitialReviewConfirm,
+                onExtendHistoryClick = viewModel::onExtendHistoryClick,
+                onReconnectClick = viewModel::onReconnectClick,
             ),
     )
 }
@@ -203,6 +203,9 @@ data class BuddyListActions(
     val onSwipeIgnore: (localId: String) -> Unit = {},
     val onSwipeRestore: (localId: String) -> Unit = {},
     val onIgnoredSectionToggle: () -> Unit = {},
+    val onInitialReviewConfirm: () -> Unit = {},
+    val onExtendHistoryClick: () -> Unit = {},
+    val onReconnectClick: () -> Unit = {},
 )
 
 @Composable
@@ -213,7 +216,7 @@ fun BuddyListScreen(
 ) {
     Scaffold(
         topBar = {
-            PrimaryTopAppBar(title = stringResource(Res.string.buddy_title))
+            BuddyTopBar(title = stringResource(Res.string.buddy_title))
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
@@ -249,9 +252,18 @@ fun BuddyListScreen(
                     NotificationsOffCard(onEnableClick = actions.onEnableNotificationsClick)
                 }
             }
-            item(key = "refresh-state") {
-                RefreshState(lastRefreshAt = uiState.lastRefreshAt, isStale = uiState.isDataStale)
+            val problem = uiState.syncProblem
+            if (problem == SyncProblem.NEEDS_RECONNECT || problem == SyncProblem.FORBIDDEN) {
+                item(key = "reconnect") {
+                    ReconnectCard(problem = problem, onReconnectClick = actions.onReconnectClick)
+                }
             }
+            if (uiState.initialReviewPending) {
+                item(key = "initial-review") {
+                    InitialReviewCard(onConfirmClick = actions.onInitialReviewConfirm)
+                }
+            }
+            item(key = "refresh-state") { SyncStatus(uiState = uiState, actions = actions) }
             item(key = "view-mode") {
                 ViewModeSwitch(selected = uiState.viewMode, onChange = actions.onViewModeChange)
             }
@@ -383,32 +395,6 @@ private fun NotificationsOffCard(onEnableClick: () -> Unit) {
 }
 
 @Composable
-private fun RefreshState(lastRefreshAt: Instant?, isStale: Boolean) {
-    Column {
-        Text(
-            text =
-                if (lastRefreshAt == null) {
-                    stringResource(Res.string.buddy_last_refresh_never)
-                } else {
-                    stringResource(
-                        Res.string.buddy_last_refresh,
-                        formatDateTime(lastRefreshAt.toLocalDateTime(BuddyCalendar.WARSAW)),
-                    )
-                },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (isStale) {
-            Text(
-                text = stringResource(Res.string.buddy_data_stale),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-    }
-}
-
-@Composable
 private fun SampleDataBanner() {
     Card(
         colors =
@@ -478,12 +464,15 @@ private fun SectionHeader(section: BuddySectionUi, trailing: String?, onClick: (
 private fun SummaryCard(uiState: BuddyListUiState) {
     val scheme = MaterialTheme.colorScheme
     val counts = uiState.sections.associate { it.section to it.count }
+    // Pastelowe tło zamiast pełnego koloru akcentu: spokojniejsze dla oka.
     Column(
         modifier =
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(24.dp))
                 .background(
-                    Brush.linearGradient(listOf(scheme.primary, scheme.primary.copy(alpha = 0.78f)))
+                    Brush.linearGradient(
+                        listOf(scheme.primaryContainer, scheme.primaryContainer.copy(alpha = 0.55f))
+                    )
                 )
                 .padding(20.dp)
     ) {
@@ -493,12 +482,12 @@ private fun SummaryCard(uiState: BuddyListUiState) {
                 else stringResource(Res.string.buddy_greeting_name, uiState.userName),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            color = scheme.onPrimary,
+            color = scheme.onPrimaryContainer,
         )
         Text(
             text = stringResource(Res.string.buddy_greeting_subtitle),
             style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onPrimary.copy(alpha = 0.85f),
+            color = scheme.onPrimaryContainer.copy(alpha = 0.8f),
         )
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
@@ -508,6 +497,7 @@ private fun SummaryCard(uiState: BuddyListUiState) {
                 SummaryStat(
                     count = counts[it] ?: 0,
                     label = sectionTitle(it),
+                    tone = statusTone(it),
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -516,25 +506,30 @@ private fun SummaryCard(uiState: BuddyListUiState) {
 }
 
 @Composable
-private fun SummaryStat(count: Int, label: String, modifier: Modifier = Modifier) {
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
+private fun SummaryStat(
+    count: Int,
+    label: String,
+    tone: StatusTone,
+    modifier: Modifier = Modifier,
+) {
+    val surface = MaterialTheme.colorScheme.surface
     Column(
         modifier =
             modifier
                 .clip(RoundedCornerShape(16.dp))
-                .background(onPrimary.copy(alpha = 0.16f))
+                .background(surface.copy(alpha = 0.7f))
                 .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Text(
             text = count.toString(),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
-            color = onPrimary,
+            color = if (count > 0) tone.content else MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = onPrimary.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
             minLines = 2,
             overflow = TextOverflow.Ellipsis,

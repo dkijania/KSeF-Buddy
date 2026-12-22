@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -54,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,6 +64,7 @@ import com.kgurgul.openksef.buddy.domain.BuddyInvoiceKind
 import com.kgurgul.openksef.buddy.domain.BuddySection
 import com.kgurgul.openksef.buddy.domain.InvoiceAssessment
 import com.kgurgul.openksef.buddy.domain.StatusSource
+import com.kgurgul.openksef.buddy.ui.BuddyTopBar
 import com.kgurgul.openksef.buddy.ui.dueLabelText
 import com.kgurgul.openksef.buddy.ui.formatAmount
 import com.kgurgul.openksef.buddy.ui.formatDate
@@ -72,7 +76,6 @@ import com.kgurgul.openksef.buddy.ui.sectionTitle
 import com.kgurgul.openksef.buddy.ui.statusText
 import com.kgurgul.openksef.common.ObserveAsEvents
 import com.kgurgul.openksef.ui.components.BackNavigationIconButton
-import com.kgurgul.openksef.ui.components.PrimaryTopAppBar
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -124,6 +127,10 @@ import openksef.shared.generated.resources.buddy_dialog_cancel
 import openksef.shared.generated.resources.buddy_dialog_next
 import openksef.shared.generated.resources.buddy_dialog_ok
 import openksef.shared.generated.resources.buddy_mark_paid_hint
+import openksef.shared.generated.resources.buddy_note_hint
+import openksef.shared.generated.resources.buddy_note_placeholder
+import openksef.shared.generated.resources.buddy_note_save
+import openksef.shared.generated.resources.buddy_note_title
 import openksef.shared.generated.resources.buddy_time_picker_title
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -161,6 +168,8 @@ fun BuddyDetailScreen(viewModel: BuddyDetailViewModel, onNavigateBack: () -> Uni
                 onManualDueDateClearClick = viewModel::onManualDueDateClearClick,
                 onIgnoreClick = viewModel::onIgnoreClick,
                 onUnignoreClick = viewModel::onUnignoreClick,
+                onNoteChange = viewModel::onNoteChange,
+                onNoteSave = viewModel::onNoteSave,
             ),
     )
 }
@@ -178,6 +187,8 @@ data class BuddyDetailActions(
     val onManualDueDateClearClick: () -> Unit = {},
     val onIgnoreClick: () -> Unit = {},
     val onUnignoreClick: () -> Unit = {},
+    val onNoteChange: (String) -> Unit = {},
+    val onNoteSave: () -> Unit = {},
 )
 
 @Composable
@@ -193,7 +204,7 @@ fun BuddyDetailScreen(
 
     Scaffold(
         topBar = {
-            PrimaryTopAppBar(
+            BuddyTopBar(
                 title = stringResource(Res.string.buddy_detail_title),
                 navigationIcon = { BackNavigationIconButton(onClick = actions.onNavigateBack) },
             )
@@ -220,6 +231,7 @@ fun BuddyDetailScreen(
                     )
                     StatusCard(assessment, uiState.markedPaidAt)
                     PaidActions(assessment, actions)
+                    NoteCard(uiState = uiState, actions = actions)
                     RemindersCard(
                         uiState = uiState,
                         assessment = assessment,
@@ -619,5 +631,40 @@ private fun LabeledValue(label: StringResource, value: String) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(value, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** Notatka do faktury: zapisana tylko na telefonie, zaszyfrowana, nie trafia do KSeF. */
+@Composable
+private fun NoteCard(uiState: BuddyDetailUiState, actions: BuddyDetailActions) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors =
+            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                stringResource(Res.string.buddy_note_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            OutlinedTextField(
+                value = uiState.note,
+                onValueChange = actions.onNoteChange,
+                placeholder = { Text(stringResource(Res.string.buddy_note_placeholder)) },
+                supportingText = { Text(stringResource(Res.string.buddy_note_hint)) },
+                minLines = 2,
+                maxLines = 6,
+                modifier = Modifier.fillMaxWidth().testTag("buddy-note"),
+            )
+            if (uiState.isNoteDirty) {
+                Button(onClick = actions.onNoteSave, modifier = Modifier.align(Alignment.End)) {
+                    Text(stringResource(Res.string.buddy_note_save))
+                }
+            }
+        }
     }
 }

@@ -17,13 +17,17 @@
 package com.kgurgul.openksef.buddy.variant
 
 import com.kgurgul.openksef.buddy.data.BuddyDebugActions
+import com.kgurgul.openksef.buddy.data.BuddyDemoSource
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
 import com.kgurgul.openksef.buddy.demo.DemoInvoiceSource
-import org.koin.dsl.binds
 import org.koin.dsl.module
 
-/** Debug: lokalne źródło demo zamiast KSeF. Nic nie łączy się z siecią. */
+/**
+ * Debug: lokalne źródło demo (przycisk „Demo” na ekranie logowania). Nic nie łączy się z siecią. Po
+ * zalogowaniu tokenem dane pochodzą z KSeF.
+ */
 val buddyVariantModule = module {
-    single { DemoInvoiceSource(get()) } binds
-        arrayOf(BuddyInvoiceSource::class, BuddyDebugActions::class)
+    single { DemoInvoiceSource(get()) }
+    single<BuddyInvoiceSource>(BuddyDemoSource) { get<DemoInvoiceSource>() }
+    single<BuddyDebugActions> { get<DemoInvoiceSource>() }
 }

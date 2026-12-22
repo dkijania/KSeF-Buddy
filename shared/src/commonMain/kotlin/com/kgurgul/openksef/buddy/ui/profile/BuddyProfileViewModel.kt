@@ -25,6 +25,7 @@ import com.kgurgul.openksef.buddy.domain.BuddyAppearance
 import com.kgurgul.openksef.buddy.domain.BuddyAppearanceStore
 import com.kgurgul.openksef.buddy.domain.BuddySessionCloser
 import com.kgurgul.openksef.buddy.domain.DeleteBuddyDataInteractor
+import com.kgurgul.openksef.buddy.domain.LogoutBuddyInteractor
 import com.kgurgul.openksef.buddy.domain.ThemeMode
 import com.kgurgul.openksef.common.UiText
 import kotlinx.coroutines.channels.Channel
@@ -52,7 +53,10 @@ data class BuddyProfileUiState(
     val accent: AccentColor = AccentColor.BLUE,
     val environment: BuddyEnvironment = BuddyEnvironment.DEMO,
     val showDeleteConfirmation: Boolean = false,
+    val showLogoutConfirmation: Boolean = false,
     val isClosingSession: Boolean = false,
+    /** Praca w tle sama łączy się z KSeF zapamiętanym tokenem. */
+    val automaticSync: Boolean = false,
 ) {
     val isDemo: Boolean
         get() = environment == BuddyEnvironment.DEMO
@@ -63,6 +67,9 @@ sealed interface BuddyProfileEvent {
 
     /** Przejście do formularza logowania, gdzie można podać nowy token. */
     data object OpenLogin : BuddyProfileEvent
+
+    /** Po wylogowaniu: ekran logowania bez automatycznego logowania. */
+    data object LoggedOut : BuddyProfileEvent
 }
 
 class BuddyProfileViewModel(
@@ -70,10 +77,12 @@ class BuddyProfileViewModel(
     private val deleteBuddyDataInteractor: DeleteBuddyDataInteractor,
     private val sessionCloser: BuddySessionCloser,
     source: BuddyInvoiceSource,
+    private val logout: LogoutBuddyInteractor? = null,
 ) : ViewModel() {
 
     private data class Flags(
         val showDeleteConfirmation: Boolean = false,
+        val showLogoutConfirmation: Boolean = false,
         val isClosingSession: Boolean = false,
     )
 
@@ -90,7 +99,9 @@ class BuddyProfileViewModel(
                     accent = appearance.accent,
                     environment = environment,
                     showDeleteConfirmation = flags.showDeleteConfirmation,
+                    showLogoutConfirmation = flags.showLogoutConfirmation,
                     isClosingSession = flags.isClosingSession,
+                    automaticSync = appearance.automaticSync,
                 )
             }
             .stateIn(
@@ -125,6 +136,30 @@ class BuddyProfileViewModel(
             runCatching { sessionCloser.closeSession() }
             flags.update { it.copy(isClosingSession = false) }
             eventChannel.send(BuddyProfileEvent.OpenLogin)
+        }
+    }
+
+    /** Świadomy wybór: synchronizacja w tle tokenem z telefonu albo tylko po otwarciu aplikacji. */
+    fun onAutomaticSyncChange(enabled: Boolean) {
+        viewModelScope.launch { appearanceStore.update { it.copy(automaticSync = enabled) } }
+    }
+
+    fun onLogoutClick() {
+        flags.update { it.copy(showLogoutConfirmation = true) }
+    }
+
+    fun onLogoutDismiss() {
+        flags.update { it.copy(showLogoutConfirmation = false) }
+    }
+
+    /** Kończy sesję i zapomina token; zaszyfrowane dane firmy zostają na telefonie. */
+    fun onLogoutConfirm() {
+        if (flags.value.isClosingSession) return
+        flags.update { it.copy(showLogoutConfirmation = false, isClosingSession = true) }
+        viewModelScope.launch {
+            if (logout != null) logout.invoke() else runCatching { sessionCloser.closeSession() }
+            flags.update { it.copy(isClosingSession = false) }
+            eventChannel.send(BuddyProfileEvent.LoggedOut)
         }
     }
 

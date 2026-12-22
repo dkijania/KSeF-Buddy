@@ -16,6 +16,7 @@
 
 package com.kgurgul.openksef.buddy.domain
 
+import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceStore
 import com.kgurgul.openksef.buddy.data.BuddyStorageUnavailableException
 import com.kgurgul.openksef.common.IDispatchersProvider
@@ -63,6 +64,8 @@ class DueReminderFinder(
     private val planner: ReminderPlanner,
     private val settingsStore: ReminderSettingsStore,
     private val log: BuddyNotificationLog,
+    /** Po pierwszym imporcie z KSeF przypomnienia czekają na przejrzenie listy. */
+    private val syncState: BuddySyncStateStore? = null,
 ) {
     class Snapshot(
         val now: LocalDateTime,
@@ -75,7 +78,9 @@ class DueReminderFinder(
         val today = now.date
         val assessments =
             classifier.assessAll(store.invoices.first(), store.decisions.first(), today)
-        val settings = settingsStore.current()
+        val reviewPending = syncState?.current()?.initialReviewPending == true
+        val settings =
+            settingsStore.current().let { if (reviewPending) it.copy(enabled = false) else it }
         val due = assessments.flatMap { assessment ->
             planner
                 .remindersOn(assessment, settings, today)
@@ -217,6 +222,8 @@ data class BackgroundSyncOutcome(
  */
 class BackgroundSyncInteractor(
     dispatchersProvider: IDispatchersProvider,
+    private val source: BuddyInvoiceSource,
+    private val audit: BuddyAuditLog,
     private val importInvoices: ImportBuddyInvoicesInteractor,
     private val deliverReminders: DeliverDueRemindersInteractor,
     private val syncState: BuddySyncStateStore,
@@ -229,6 +236,12 @@ class BackgroundSyncInteractor(
 
     override suspend fun doWork(params: Unit): BackgroundSyncOutcome {
         val firstImportDone = syncState.current().firstImportDone
+        // Tryb „po otwarciu aplikacji”: bez sesji nie używamy zapamiętanego tokenu w tle.
+        // Przypomnienia z zapisanych danych działają dalej.
+        if (!source.canSyncInBackground()) {
+            audit.recordQuietly(AuditEntry(calendar.now(), AuditEvent.BACKGROUND_SKIPPED))
+            return BackgroundSyncOutcome(imported = null, delivery = deliverReminders(Unit))
+        }
         val result = importInvoices(Unit)
         val delivery = deliverReminders(Unit)
         val imported = result.getOrNull()
@@ -239,7 +252,9 @@ class BackgroundSyncInteractor(
                 syncProblemNotified = notifySyncProblemIfStale(),
             )
         }
-        val fresh = imported.added.map { it.localId }.filterNot { it in delivery.notifiedLocalIds }
+        // Pierwszy import i starsza historia nie dają alarmu „nowa faktura”.
+        val fresh =
+            imported.alertable.map { it.localId }.filterNot { it in delivery.notifiedLocalIds }
         val notified =
             if (firstImportDone && fresh.isNotEmpty() && notifier.showNewInvoices(fresh.size)) {
                 fresh.size

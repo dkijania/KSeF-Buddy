@@ -34,7 +34,7 @@ import kotlin.uuid.Uuid
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,29 +53,37 @@ import kotlinx.datetime.LocalDateTime
 class RoomBuddyInvoiceStore(
     private val dao: BuddyDao,
     private val cipher: BuddyCipher,
-    private val profile: BuddyProfile,
+    private val profiles: BuddyProfileProvider,
     private val newId: () -> String = { Uuid.random().toString() },
 ) : BuddyInvoiceStore {
 
+    /** Magazyn stale związany z jednym profilem (testy, migracje). */
+    constructor(
+        dao: BuddyDao,
+        cipher: BuddyCipher,
+        profile: BuddyProfile,
+        newId: () -> String = { Uuid.random().toString() },
+    ) : this(dao, cipher, InMemoryBuddyProfileProvider(profile), newId)
+
     private val writeLock = Mutex()
 
-    private var cachedProfileKey: String? = null
+    private val profileKeys = BuddyProfileKeys(cipher, profiles)
 
-    private fun profileKey(): String =
-        cachedProfileKey ?: cipher.lookupKey(profile.lookupValue).also { cachedProfileKey = it }
-
-    private fun profileKeyFlow(): Flow<String> = flow { emit(profileKey()) }
+    private suspend fun profileKey(): String = profileKeys.current()
 
     override val invoices: Flow<List<StoredInvoice>> =
-        profileKeyFlow().flatMapLatest { key ->
-            dao.observeInvoices(key).map { rows -> rows.map { it.decrypt(key) } }
+        profileKeys.keys.flatMapLatest { key ->
+            if (key == null) flowOf(emptyList())
+            else dao.observeInvoices(key).map { rows -> rows.map { it.decrypt(key) } }
         }
 
     override val decisions: Flow<Map<String, LocalDecision>> =
-        profileKeyFlow().flatMapLatest { key ->
-            dao.observeDecisions(key).map { rows ->
-                rows.associate { it.invoiceId to it.decrypt(key) }
-            }
+        profileKeys.keys.flatMapLatest { key ->
+            if (key == null) flowOf(emptyMap())
+            else
+                dao.observeDecisions(key).map { rows ->
+                    rows.associate { it.invoiceId to it.decrypt(key) }
+                }
         }
 
     override suspend fun upsert(invoices: List<BuddyInvoice>): ImportResult = writeLock.withLock {
@@ -132,6 +140,10 @@ class RoomBuddyInvoiceStore(
         updateDecision(localId) { it.copy(ignoredAt = at) }
     }
 
+    override suspend fun setNote(localId: String, note: String) {
+        updateDecision(localId) { it.copy(note = note) }
+    }
+
     override suspend fun deleteProfileData() {
         writeLock.withLock {
             val key =
@@ -145,7 +157,7 @@ class RoomBuddyInvoiceStore(
             } else {
                 dao.deleteAllBuddyData()
                 cipher.resetKeys()
-                cachedProfileKey = null
+                profileKeys.reset()
             }
         }
     }

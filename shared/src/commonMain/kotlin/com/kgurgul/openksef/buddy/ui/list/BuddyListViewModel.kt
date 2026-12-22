@@ -21,6 +21,7 @@ import androidx.lifecycle.viewModelScope
 import com.kgurgul.openksef.buddy.data.BuddyDebugActions
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
 import com.kgurgul.openksef.buddy.data.BuddyStorageUnavailableException
+import com.kgurgul.openksef.buddy.data.ksef.KsefSyncEngine.Companion.parseInstantOrNull
 import com.kgurgul.openksef.buddy.domain.BuddyAppearanceStore
 import com.kgurgul.openksef.buddy.domain.BuddyBackgroundPolicy
 import com.kgurgul.openksef.buddy.domain.BuddyCalendar
@@ -31,14 +32,17 @@ import com.kgurgul.openksef.buddy.domain.CalendarBuilder
 import com.kgurgul.openksef.buddy.domain.CalendarModel
 import com.kgurgul.openksef.buddy.domain.CalendarRange
 import com.kgurgul.openksef.buddy.domain.DeleteBuddyDataInteractor
+import com.kgurgul.openksef.buddy.domain.DocumentStatus
 import com.kgurgul.openksef.buddy.domain.ImportBuddyInvoicesInteractor
 import com.kgurgul.openksef.buddy.domain.InvoiceAssessment
 import com.kgurgul.openksef.buddy.domain.ObserveBuddyInvoicesInteractor
+import com.kgurgul.openksef.buddy.domain.SyncProblem
 import com.kgurgul.openksef.buddy.domain.UpdateInvoiceDecisionInteractor
 import com.kgurgul.openksef.buddy.domain.UpdateInvoiceDecisionInteractor.Params
 import com.kgurgul.openksef.common.UiText
 import com.kgurgul.openksef.domain.invoke
 import com.kgurgul.openksef.domain.observe
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -101,6 +105,12 @@ data class BuddyCalendarUi(
  * @property notificationsAllowed system pozwala pokazać przypomnienia
  * @property ignoredExpanded rozwinięta sekcja „Zignorowane” (domyślnie zwinięta)
  * @property userName imię z profilu do powitania; puste, gdy nie podano
+ * @property lastAttemptAt ostatnia próba odświeżenia, także nieudana
+ * @property syncProblem problem ostatniej synchronizacji z KSeF; null, gdy jej nie było
+ * @property pendingDocuments faktury z samymi metadanymi, czekające na pobranie XML
+ * @property missingDueDates faktury bez terminu do sprawdzenia
+ * @property initialReviewPending po pierwszym imporcie przypomnienia czekają na przejrzenie listy
+ * @property historyFrom początek pobranej historii (data zapisu w KSeF)
  */
 data class BuddyListUiState(
     val sections: List<BuddySectionUi> =
@@ -118,6 +128,12 @@ data class BuddyListUiState(
     val notificationsAllowed: Boolean = true,
     val ignoredExpanded: Boolean = false,
     val userName: String = "",
+    val lastAttemptAt: Instant? = null,
+    val syncProblem: SyncProblem? = null,
+    val pendingDocuments: Int = 0,
+    val missingDueDates: Int = 0,
+    val initialReviewPending: Boolean = false,
+    val historyFrom: Instant? = null,
 )
 
 /** Działanie gestu, które można cofnąć ze snackbara. */
@@ -134,7 +150,13 @@ sealed interface BuddyListEvent {
 
     /** Komunikat z akcją „Cofnij”. */
     data class ShowUndo(val message: UiText, val undo: BuddyUndo) : BuddyListEvent
+
+    /** Ponowne połączenie z KSeF (ekran logowania). */
+    data object OpenLogin : BuddyListEvent
 }
+
+/** Krok rozszerzania historii o starsze faktury. */
+internal const val HISTORY_STEP_DAYS = 30
 
 /** Odczyt magazynu: dane albo informacja, że klucz jest niedostępny. */
 private sealed interface StoreRead {
@@ -149,7 +171,7 @@ class BuddyListViewModel(
     private val importBuddyInvoicesInteractor: ImportBuddyInvoicesInteractor,
     private val deleteBuddyDataInteractor: DeleteBuddyDataInteractor,
     private val updateInvoiceDecisionInteractor: UpdateInvoiceDecisionInteractor,
-    syncStateStore: BuddySyncStateStore,
+    private val syncStateStore: BuddySyncStateStore,
     private val notifier: BuddyNotifier,
     source: BuddyInvoiceSource,
     private val calendar: BuddyCalendar,
@@ -188,7 +210,10 @@ class BuddyListViewModel(
             }
     }
     private val staticState =
-        BuddyListUiState(isSampleData = source.isSampleData, hasDebugActions = debugActions != null)
+        BuddyListUiState(
+            isSampleData = source.isSampleData,
+            hasDebugActions = debugActions != null && source.isSampleData,
+        )
 
     /** Flagi ekranu razem z imieniem, żeby `combine` miało najwyżej pięć źródeł. */
     private val flagsWithName =
@@ -222,6 +247,16 @@ class BuddyListViewModel(
                     showDeleteConfirmation = flags.showDeleteConfirmation,
                     lastRefreshAt = sync.lastSuccessAt,
                     isDataStale = isStale(sync.lastSuccessAt, sync.lastAttemptAt),
+                    lastAttemptAt = sync.lastAttemptAt,
+                    syncProblem = sync.problem,
+                    pendingDocuments =
+                        assessments.count {
+                            it.invoice.documentStatus == DocumentStatus.PENDING &&
+                                it.section != BuddySection.IGNORED
+                        },
+                    missingDueDates = assessments.count { it.section == BuddySection.TO_CHECK },
+                    initialReviewPending = sync.initialReviewPending,
+                    historyFrom = sync.historyFrom?.let { parseInstantOrNull(it) },
                     notificationsAllowed = flags.notificationsAllowed,
                     ignoredExpanded = flags.ignoredExpanded,
                     userName = userName,
@@ -435,6 +470,29 @@ class BuddyListViewModel(
             )
             false
         }
+
+    /** Lista po pierwszym imporcie przejrzana: od teraz działają przypomnienia. */
+    fun onInitialReviewConfirm() {
+        viewModelScope.launch {
+            runCatching { syncStateStore.update { it.copy(initialReviewPending = false) } }
+        }
+    }
+
+    /** Żądanie starszej historii: kolejne [HISTORY_STEP_DAYS] dni wstecz, bez alarmów. */
+    fun onExtendHistoryClick() {
+        viewModelScope.launch {
+            val from = uiState.value.historyFrom ?: return@launch
+            val requested = from - HISTORY_STEP_DAYS.days
+            runCatching {
+                syncStateStore.update { it.copy(historyRequestedFrom = requested.toString()) }
+            }
+            import(announce = true)
+        }
+    }
+
+    fun onReconnectClick() {
+        viewModelScope.launch { eventChannel.send(BuddyListEvent.OpenLogin) }
+    }
 
     /** Ponawia import tych samych dokumentów; znane faktury nie są dublowane. */
     fun onRepeatImportClick() {

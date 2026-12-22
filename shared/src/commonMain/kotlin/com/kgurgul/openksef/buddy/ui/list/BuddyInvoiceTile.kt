@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Restore
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,6 +66,7 @@ import com.kgurgul.openksef.buddy.ui.statusText
 import com.kgurgul.openksef.buddy.ui.statusTone
 import kotlinx.coroutines.launch
 import openksef.shared.generated.resources.Res
+import openksef.shared.generated.resources.buddy_note_indicator
 import openksef.shared.generated.resources.buddy_pill_check
 import openksef.shared.generated.resources.buddy_pill_ignored
 import openksef.shared.generated.resources.buddy_pill_paid
@@ -266,6 +269,26 @@ internal fun InvoiceRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 InfoLine(assessment, tone)
+                val note = assessment.decision.note
+                if (note.isNotBlank()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.StickyNote2,
+                            contentDescription = stringResource(Res.string.buddy_note_indicator),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = note.lineSequence().first(),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontStyle = FontStyle.Italic,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
+                    }
+                }
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(

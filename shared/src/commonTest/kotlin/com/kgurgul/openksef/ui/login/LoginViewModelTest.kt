@@ -16,7 +16,13 @@
 
 package com.kgurgul.openksef.ui.login
 
+// Zmodyfikowano na potrzeby KSeF Buddy (2026). Zob. NOTICE.
+
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.kgurgul.openksef.buddy.data.BuddyEnvironment
+import com.kgurgul.openksef.buddy.data.BuddyProfile
+import com.kgurgul.openksef.buddy.data.BuddyProfileProvider
+import com.kgurgul.openksef.buddy.data.InMemoryBuddyProfileProvider
 import com.kgurgul.openksef.common.TestDispatchersProvider
 import com.kgurgul.openksef.common.UiText
 import com.kgurgul.openksef.data.SessionHolder
@@ -62,6 +68,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
 import okio.FileSystem
 import openksef.shared.generated.resources.Res
@@ -107,6 +114,60 @@ class LoginViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertIs<LoginEvent.LoginSuccess>(viewModel.events.first())
+    }
+
+    @Test
+    fun login_success_activatesBuddyProfileOfThatFirm() = runTest {
+        val profiles = InMemoryBuddyProfileProvider(null)
+        val viewModel = createViewModel(buddyProfiles = profiles)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.onNipChanged("1234567890")
+        viewModel.onTokenChanged("token")
+        viewModel.onEnvironmentChanged(KsefEnvironment.DEMO)
+        viewModel.login()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertIs<LoginEvent.LoginSuccess>(viewModel.events.first())
+        assertEquals(BuddyProfile(BuddyEnvironment.KSEF_DEMO, "1234567890"), profiles.current())
+    }
+
+    @Test
+    fun autoLogin_offline_sameRememberedFirm_opensSavedData() = runTest {
+        val firm = BuddyProfile(BuddyEnvironment.TEST, "1234567890")
+        val viewModel =
+            createViewModel(
+                autoLogin = true,
+                savedNip = "1234567890",
+                savedToken = "token",
+                savedEnvironment = KsefEnvironment.TEST,
+                buddyProfiles = InMemoryBuddyProfileProvider(firm),
+                offline = true,
+            )
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertIs<LoginEvent.LoginSuccess>(viewModel.events.first())
+    }
+
+    @Test
+    fun offline_otherFirm_showsErrorInsteadOfOpeningData() = runTest {
+        val other = BuddyProfile(BuddyEnvironment.TEST, "9999999999")
+        val profiles = InMemoryBuddyProfileProvider(other)
+        val viewModel =
+            createViewModel(
+                autoLogin = true,
+                savedNip = "1234567890",
+                savedToken = "token",
+                savedEnvironment = KsefEnvironment.TEST,
+                buddyProfiles = profiles,
+                offline = true,
+            )
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        // Klient Ktor odpowiada na własnym wątku: czekamy na wynik logowania.
+        val state = viewModel.uiState.first { it.error != null }
+        assertFalse(state.isLoading)
+        assertEquals(other, profiles.current())
     }
 
     @Test
@@ -394,8 +455,11 @@ class LoginViewModelTest {
         biometricResult: BiometricResult = BiometricResult.Success,
         tokenStore: TokenStore = createTokenStore(),
         sessionHolder: SessionHolder = SessionHolder(),
+        buddyProfiles: BuddyProfileProvider = InMemoryBuddyProfileProvider(null),
+        offline: Boolean = false,
     ): LoginViewModel {
         val engine = MockEngine { request ->
+            if (offline) throw IOException("brak sieci")
             val path = request.url.encodedPath
             when {
                 path.endsWith("/security/public-key-certificates") ->
@@ -518,6 +582,7 @@ class LoginViewModelTest {
                 IsBiometricAvailableInteractor(dispatchers, biometricAuthenticator),
             authenticateBiometricInteractor =
                 AuthenticateBiometricInteractor(dispatchers, biometricAuthenticator),
+            buddyProfiles = buddyProfiles,
         )
     }
 

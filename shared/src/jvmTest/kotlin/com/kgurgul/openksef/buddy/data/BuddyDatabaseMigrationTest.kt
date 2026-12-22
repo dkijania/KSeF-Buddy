@@ -31,7 +31,9 @@ import kotlin.test.assertEquals
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
-/** Migracje 2 -> 3 -> 4 dodają tabele Buddy'ego i zostawiają dane upstreamu (bez destrukcji). */
+/**
+ * Migracje 2 -> 3 -> 4 -> 5 dodają tabele i kolumny Buddy'ego i zostawiają dane (bez destrukcji).
+ */
 class BuddyDatabaseMigrationTest {
 
     private val dir: File = Files.createTempDirectory("buddy-migration").toFile()
@@ -51,7 +53,7 @@ class BuddyDatabaseMigrationTest {
     }
 
     @Test
-    fun `migrations 2 to 4 keep existing data and add buddy tables`() {
+    fun `migrations 2 to 5 keep existing data and add buddy tables`() {
         helper.createDatabase(2).apply {
             execSQL(
                 "INSERT INTO seller_config (id, name, address, bankAccount, bankSwift, bankName) " +
@@ -60,7 +62,7 @@ class BuddyDatabaseMigrationTest {
             close()
         }
 
-        helper.runMigrationsAndValidate(4).close()
+        helper.runMigrationsAndValidate(5).close()
 
         val db = getRoomDatabase(Room.databaseBuilder<AppDatabase>(name = dbFile.absolutePath))
         try {
@@ -74,6 +76,32 @@ class BuddyDatabaseMigrationTest {
                     )
                 store.upsert(listOf(testInvoice(1)))
                 assertEquals(1, store.invoices.first().size)
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `migration 4 to 5 keeps sync state and adds details and audit`() {
+        helper.createDatabase(4).apply {
+            execSQL(
+                "INSERT INTO buddy_sync_state " +
+                    "(profileId, lastAttemptAt, lastSuccessAt, lastFailureAt, firstImportDone) " +
+                    "VALUES ('profil-testowy', 1000, 1000, NULL, 1)"
+            )
+            close()
+        }
+
+        helper.runMigrationsAndValidate(5).close()
+
+        val db = getRoomDatabase(Room.databaseBuilder<AppDatabase>(name = dbFile.absolutePath))
+        try {
+            runBlocking {
+                val state = db.buddyDao().syncState("profil-testowy")
+                assertEquals(true, state?.firstImportDone)
+                assertEquals("{}", state?.details)
+                assertEquals(0, db.buddyDao().observeAudit("profil-testowy", 10).first().size)
             }
         } finally {
             db.close()

@@ -30,71 +30,40 @@ data class AccentTones(
 /** Akcent w obu trybach. Pozostałe kolory schematu (tła, błędy) się nie zmieniają. */
 data class ThemeAccent(val light: AccentTones, val dark: AccentTones) {
     companion object {
+        // Stonowane odcienie (mniejsze nasycenie), łagodniejsze dla oka niż pełne kolory Material.
         val Blue =
             ThemeAccent(
-                light = AccentTones(Blue600, Neutral0, Blue100, BlueOnContainer),
-                dark = AccentTones(Blue300, Blue900, Blue700, Blue100),
+                light = tones(0xFF4A6FA5, 0xFFFFFFFF, 0xFFDCE6F5, 0xFF14304F),
+                dark = tones(0xFFA9C2E6, 0xFF16304F, 0xFF2E4566, 0xFFDCE6F5),
             )
         val Teal =
             ThemeAccent(
-                light =
-                    AccentTones(Color(0xFF00696E), Neutral0, Color(0xFFB4EEF1), Color(0xFF002022)),
-                dark =
-                    AccentTones(
-                        Color(0xFF80D4D9),
-                        Color(0xFF00373A),
-                        Color(0xFF004F53),
-                        Color(0xFFB4EEF1),
-                    ),
+                light = tones(0xFF3E7C80, 0xFFFFFFFF, 0xFFD3ECEC, 0xFF0E3436),
+                dark = tones(0xFF9CCFD1, 0xFF0E3436, 0xFF2B4E50, 0xFFD3ECEC),
             )
         val Green =
             ThemeAccent(
-                light =
-                    AccentTones(Color(0xFF1B7F4B), Neutral0, Color(0xFFC4EED3), Color(0xFF00391D)),
-                dark =
-                    AccentTones(
-                        Color(0xFF8AD6A8),
-                        Color(0xFF00391D),
-                        Color(0xFF005230),
-                        Color(0xFFC4EED3),
-                    ),
+                light = tones(0xFF4C7D5E, 0xFFFFFFFF, 0xFFD8EBDD, 0xFF143420),
+                dark = tones(0xFFA9CDB3, 0xFF143420, 0xFF2F4B38, 0xFFD8EBDD),
             )
         val Purple =
             ThemeAccent(
-                light =
-                    AccentTones(Color(0xFF6B4FBB), Neutral0, Color(0xFFE8DDFF), Color(0xFF22005D)),
-                dark =
-                    AccentTones(
-                        Color(0xFFCFBCFF),
-                        Color(0xFF381E72),
-                        Color(0xFF4F378B),
-                        Color(0xFFE8DDFF),
-                    ),
+                light = tones(0xFF73639E, 0xFFFFFFFF, 0xFFE6E0F3, 0xFF2A2045),
+                dark = tones(0xFFC7BCE3, 0xFF2A2045, 0xFF463C63, 0xFFE6E0F3),
             )
         val Pink =
             ThemeAccent(
-                light =
-                    AccentTones(Color(0xFFB0306A), Neutral0, Color(0xFFFFD9E3), Color(0xFF3E001F)),
-                dark =
-                    AccentTones(
-                        Color(0xFFFFB0CB),
-                        Color(0xFF5E1136),
-                        Color(0xFF7D294D),
-                        Color(0xFFFFD9E3),
-                    ),
+                light = tones(0xFF9C5874, 0xFFFFFFFF, 0xFFF5DEE6, 0xFF3D1828),
+                dark = tones(0xFFE3B2C4, 0xFF3D1828, 0xFF5E3446, 0xFFF5DEE6),
             )
         val Orange =
             ThemeAccent(
-                light =
-                    AccentTones(Color(0xFFA14D00), Neutral0, Color(0xFFFFDCC4), Color(0xFF341100)),
-                dark =
-                    AccentTones(
-                        Color(0xFFFFB783),
-                        Color(0xFF552100),
-                        Color(0xFF793100),
-                        Color(0xFFFFDCC4),
-                    ),
+                light = tones(0xFF9A6236, 0xFFFFFFFF, 0xFFF4E2D3, 0xFF3A1F08),
+                dark = tones(0xFFE3BE9E, 0xFF3A1F08, 0xFF5A3E26, 0xFFF4E2D3),
             )
+
+        private fun tones(primary: Long, onPrimary: Long, container: Long, onContainer: Long) =
+            AccentTones(Color(primary), Color(onPrimary), Color(container), Color(onContainer))
     }
 }
 

@@ -19,7 +19,7 @@ package com.kgurgul.openksef.buddy.variant
 import org.koin.dsl.module
 
 /**
- * Release nie zawiera trybu demo ani fikcyjnych faktur. Źródło faktur z KSeF dojdzie w etapie 4; do
- * tego czasu ścieżka Buddy w release jest niedostępna.
+ * Release nie zawiera trybu demo ani fikcyjnych faktur: dane pochodzą wyłącznie z KSeF (źródło KSeF
+ * jest w module wspólnym).
  */
 val buddyVariantModule = module {}

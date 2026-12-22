@@ -32,8 +32,15 @@ import kotlinx.datetime.LocalDateTime
 /**
  * @property added faktury, których numeru KSeF wcześniej nie było
  * @property alreadyKnown faktury pominięte jako duplikaty (ten sam numer KSeF)
+ * @property alertable nowe faktury, o których wolno powiadomić; bez pierwszego importu i historii
+ * @property complete przebieg doszedł do granicy kompletności (pierwszy import uznajemy za gotowy)
  */
-data class ImportResult(val added: List<StoredInvoice>, val alreadyKnown: Int)
+data class ImportResult(
+    val added: List<StoredInvoice>,
+    val alreadyKnown: Int,
+    val alertable: List<StoredInvoice> = added,
+    val complete: Boolean = true,
+)
 
 /**
  * Lokalny magazyn faktur i decyzji. Faktury i decyzje są zapisane osobno: import aktualizuje tylko
@@ -63,6 +70,9 @@ interface BuddyInvoiceStore {
 
     /** Ignoruje fakturę od [at]; null przywraca. */
     suspend fun setIgnored(localId: String, at: Instant?)
+
+    /** Notatka do faktury (szyfrowana jak pozostałe decyzje); pusty tekst usuwa. */
+    suspend fun setNote(localId: String, note: String)
 
     /**
      * Usuwa faktury, decyzje i ustawienia profilu. Gdy klucz jest niedostępny, a więc danych i tak
@@ -138,6 +148,10 @@ class InMemoryBuddyInvoiceStore(private val newId: () -> String = { Uuid.random(
 
     override suspend fun setIgnored(localId: String, at: Instant?) {
         updateDecision(localId) { it.copy(ignoredAt = at) }
+    }
+
+    override suspend fun setNote(localId: String, note: String) {
+        updateDecision(localId) { it.copy(note = note) }
     }
 
     override suspend fun deleteProfileData() {

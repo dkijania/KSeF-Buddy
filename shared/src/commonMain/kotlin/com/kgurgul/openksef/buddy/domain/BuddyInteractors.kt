@@ -18,6 +18,9 @@ package com.kgurgul.openksef.buddy.domain
 
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceStore
+import com.kgurgul.openksef.buddy.data.BuddyNoActiveProfileException
+import com.kgurgul.openksef.buddy.data.BuddyProfileChangedException
+import com.kgurgul.openksef.buddy.data.BuddyProfileProvider
 import com.kgurgul.openksef.buddy.data.BuddyStorageUnavailableException
 import com.kgurgul.openksef.buddy.data.ImportResult
 import com.kgurgul.openksef.common.IDispatchersProvider
@@ -73,20 +76,26 @@ class ImportBuddyInvoicesInteractor(
         val attemptAt = calendar.now()
         val result =
             try {
-                Result.success(store.upsert(source.fetchReceivedInvoices()))
+                Result.success(source.importInto(store))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Result.failure(e)
             }
+        // Po wylogowaniu lub zmianie firmy nic nie zapisujemy: stan należy już do innego profilu.
+        val error = result.exceptionOrNull()
+        if (error is BuddyProfileChangedException || error is BuddyNoActiveProfileException) {
+            return result
+        }
         // Stan odświeżania jest pomocniczy: jego błąd nie zmienia wyniku importu.
         runCatching {
             syncState.update { state ->
-                if (result.isSuccess) {
+                val imported = result.getOrNull()
+                if (imported != null) {
                     state.copy(
                         lastAttemptAt = attemptAt,
                         lastSuccessAt = attemptAt,
-                        firstImportDone = true,
+                        firstImportDone = state.firstImportDone || imported.complete,
                     )
                 } else {
                     state.copy(lastAttemptAt = attemptAt, lastFailureAt = attemptAt)
@@ -125,6 +134,8 @@ class UpdateInvoiceDecisionInteractor(
         data class Ignore(override val localId: String) : Params
 
         data class Unignore(override val localId: String) : Params
+
+        data class SetNote(override val localId: String, val note: String) : Params
     }
 
     override val dispatcher = dispatchersProvider.io
@@ -152,6 +163,8 @@ class UpdateInvoiceDecisionInteractor(
                 notifier.cancel(params.localId)
             }
             is Params.Unignore -> store.setIgnored(params.localId, null)
+            is Params.SetNote ->
+                store.setNote(params.localId, InvoiceNote.clean(params.note).trim())
         }
     }
 }
@@ -169,18 +182,26 @@ class DeleteBuddyDataInteractor(
     private val log: BuddyNotificationLog,
     private val syncState: BuddySyncStateStore,
     private val appearanceStore: BuddyAppearanceStore,
+    /** Przerywa trwającą synchronizację, żeby nie dopisała danych po usunięciu. */
+    private val profiles: BuddyProfileProvider? = null,
+    private val audit: BuddyAuditLog? = null,
+    private val calendar: BuddyCalendar? = null,
 ) : ResultInteractor<Unit, Result<Unit>>() {
 
     override val dispatcher = dispatchersProvider.io
 
     override suspend fun doWork(params: Unit): Result<Unit> =
         try {
+            profiles?.invalidate()
             notifier.cancelAll()
             store.deleteProfileData()
             settingsStore.update { ReminderSettings() }
             log.clear()
             syncState.clear()
             appearanceStore.reset()
+            if (audit != null && calendar != null) {
+                audit.recordQuietly(AuditEntry(calendar.now(), AuditEvent.DATA_DELETED))
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

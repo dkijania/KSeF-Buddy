@@ -16,6 +16,7 @@
 
 package com.kgurgul.openksef.buddy.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
@@ -56,7 +57,10 @@ class BuddyReminderSettingsEntity(@PrimaryKey val profileId: String, val json: S
 @Entity(tableName = "buddy_notification_event", primaryKeys = ["profileId", "eventKey"])
 class BuddyNotificationEventEntity(val profileId: String, val eventKey: String, val day: String)
 
-/** Stan odświeżania profilu: same znaczniki czasu, bez danych faktur. */
+/**
+ * Stan odświeżania profilu: znaczniki czasu i [details] (JSON: kursor HWM, zakres historii,
+ * problem). Bez danych faktur.
+ */
 @Entity(tableName = "buddy_sync_state")
 class BuddySyncStateEntity(
     @PrimaryKey val profileId: String,
@@ -64,6 +68,21 @@ class BuddySyncStateEntity(
     val lastSuccessAt: Long?,
     val lastFailureAt: Long?,
     val firstImportDone: Boolean,
+    @ColumnInfo(defaultValue = "{}") val details: String = "{}",
+)
+
+/**
+ * Wpis dziennika zdarzeń: rodzaj, liczba i kod HTTP. Bez treści odpowiedzi KSeF i bez danych
+ * faktur.
+ */
+@Entity(tableName = "buddy_audit", indices = [Index("profileId")])
+class BuddyAuditEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val profileId: String,
+    val at: Long,
+    val event: String,
+    val count: Int?,
+    val code: Int?,
 )
 
 @Dao
@@ -154,6 +173,22 @@ abstract class BuddyDao {
     @Query("DELETE FROM buddy_sync_state WHERE profileId = :profileId")
     abstract suspend fun deleteSyncStateOfProfile(profileId: String)
 
+    @Query("SELECT * FROM buddy_audit WHERE profileId = :profileId ORDER BY id DESC LIMIT :limit")
+    abstract fun observeAudit(profileId: String, limit: Int): Flow<List<BuddyAuditEntity>>
+
+    @Insert abstract suspend fun insertAudit(entry: BuddyAuditEntity)
+
+    @Query(
+        "DELETE FROM buddy_audit WHERE profileId = :profileId AND id NOT IN " +
+            "(SELECT id FROM buddy_audit WHERE profileId = :profileId ORDER BY id DESC LIMIT :keep)"
+    )
+    abstract suspend fun pruneAudit(profileId: String, keep: Int)
+
+    @Query("DELETE FROM buddy_audit WHERE profileId = :profileId")
+    abstract suspend fun deleteAuditOfProfile(profileId: String)
+
+    @Query("DELETE FROM buddy_audit") abstract suspend fun deleteAllAudit()
+
     @Query("DELETE FROM buddy_notification_event") abstract suspend fun deleteAllEvents()
 
     @Query("DELETE FROM buddy_sync_state") abstract suspend fun deleteAllSyncStates()
@@ -172,6 +207,7 @@ abstract class BuddyDao {
         deleteAllSettings()
         deleteAllEvents()
         deleteAllSyncStates()
+        deleteAllAudit()
     }
 
     /** Usuwa wszystkie dane profilu: faktury, decyzje, ustawienia, powiadomienia, stan. */
@@ -182,5 +218,6 @@ abstract class BuddyDao {
         deleteSettingsOfProfile(profileId)
         deleteEventsOfProfile(profileId)
         deleteSyncStateOfProfile(profileId)
+        deleteAuditOfProfile(profileId)
     }
 }

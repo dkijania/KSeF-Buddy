@@ -24,6 +24,7 @@ import com.kgurgul.openksef.buddy.domain.BuddyCalendar
 import com.kgurgul.openksef.buddy.domain.BuddyReminder
 import com.kgurgul.openksef.buddy.domain.CheckInvoiceReminderInteractor
 import com.kgurgul.openksef.buddy.domain.InvoiceAssessment
+import com.kgurgul.openksef.buddy.domain.InvoiceNote
 import com.kgurgul.openksef.buddy.domain.ObserveBuddyInvoicesInteractor
 import com.kgurgul.openksef.buddy.domain.ReminderCheckResult
 import com.kgurgul.openksef.buddy.domain.ReminderPlanner
@@ -36,6 +37,7 @@ import com.kgurgul.openksef.common.UiText
 import com.kgurgul.openksef.domain.observe
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -54,6 +56,7 @@ import openksef.shared.generated.resources.buddy_ignored
 import openksef.shared.generated.resources.buddy_manual_due_cleared
 import openksef.shared.generated.resources.buddy_manual_due_set
 import openksef.shared.generated.resources.buddy_marked_paid
+import openksef.shared.generated.resources.buddy_note_saved
 import openksef.shared.generated.resources.buddy_paid_mark_cleared
 import openksef.shared.generated.resources.buddy_reminder_added
 import openksef.shared.generated.resources.buddy_reminder_blocked
@@ -75,6 +78,8 @@ data class CustomReminderUi(val at: LocalDateTime, val isPast: Boolean)
  * @property autoRemindersEnabled automatyczne przypomnienia włączone dla tej faktury
  * @property globalRemindersEnabled automatyczne przypomnienia włączone w ustawieniach
  * @property defaultReminderTime godzina z ustawień, podpowiadana przy dodawaniu przypomnienia
+ * @property note tekst w polu notatki (zapisany albo właśnie edytowany)
+ * @property isNoteDirty notatka zmieniona, ale jeszcze nie zapisana
  */
 data class BuddyDetailUiState(
     val isLoading: Boolean = true,
@@ -86,6 +91,8 @@ data class BuddyDetailUiState(
     val globalRemindersEnabled: Boolean = true,
     val customReminders: List<CustomReminderUi> = emptyList(),
     val defaultReminderTime: LocalTime = ReminderSettings.DEFAULT_TIME,
+    val note: String = "",
+    val isNoteDirty: Boolean = false,
 ) {
     val isNotFound: Boolean
         get() = !isLoading && assessment == null
@@ -108,11 +115,15 @@ class BuddyDetailViewModel(
 
     private val hasDebugActions = debugActions != null
 
+    /** Edytowana notatka; null, gdy pole pokazuje zapisany tekst. */
+    private val noteDraft = MutableStateFlow<String?>(null)
+
     val uiState: StateFlow<BuddyDetailUiState> =
         combine(
                 observeBuddyInvoicesInteractor.observe().emptyWhenStorageUnavailable(),
                 settingsStore.settings,
-            ) { assessments, settings ->
+                noteDraft,
+            ) { assessments, settings, draft ->
                 val assessment = assessments.firstOrNull { it.localId == localId }
                 val now = calendar.nowLocal()
                 BuddyDetailUiState(
@@ -129,6 +140,9 @@ class BuddyDetailViewModel(
                             CustomReminderUi(at = it, isPast = it < now)
                         },
                     defaultReminderTime = settings.time,
+                    note = draft ?: assessment?.decision?.note.orEmpty(),
+                    isNoteDirty =
+                        draft != null && draft.trim() != assessment?.decision?.note.orEmpty(),
                 )
             }
             .stateIn(
@@ -181,6 +195,25 @@ class BuddyDetailViewModel(
     }
 
     /** Ignoruje fakturę: bez przypomnień, sekcja „Zignorowane”. */
+    fun onNoteChange(raw: String) {
+        noteDraft.value = InvoiceNote.clean(raw)
+    }
+
+    fun onNoteSave() {
+        val draft = noteDraft.value ?: return
+        viewModelScope.launch {
+            val message =
+                try {
+                    updateInvoiceDecisionInteractor(Params.SetNote(localId, draft))
+                    noteDraft.value = null
+                    Res.string.buddy_note_saved
+                } catch (_: BuddyStorageUnavailableException) {
+                    Res.string.buddy_storage_unavailable_short
+                }
+            eventChannel.send(BuddyDetailEvent.ShowMessage(UiText.Resource(message)))
+        }
+    }
+
     fun onIgnoreClick() {
         update(Params.Ignore(localId), Res.string.buddy_ignored)
     }

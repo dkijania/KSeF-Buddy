@@ -132,6 +132,9 @@ class FakeBuddySource(
 ) : BuddyInvoiceSource, BuddyDebugActions {
     var failure: Exception? = null
     var simulated = 0
+    var canSync = true
+
+    override suspend fun canSyncInBackground(): Boolean = canSync
 
     override suspend fun fetchReceivedInvoices(): List<BuddyInvoice> {
         failure?.let { throw it }

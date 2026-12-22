@@ -59,6 +59,7 @@ class BuddyBackgroundTest {
     private val settingsStore = InMemoryReminderSettingsStore()
     private val log = InMemoryBuddyNotificationLog()
     private val syncState = InMemoryBuddySyncStateStore()
+    private val audit = InMemoryBuddyAuditLog()
     private val scheduler = FakeScheduler()
     private val planner = ReminderPlanner()
     private val finder = DueReminderFinder(store, PaymentClassifier(), planner, settingsStore, log)
@@ -78,6 +79,8 @@ class BuddyBackgroundTest {
     private val sync =
         BackgroundSyncInteractor(
             dispatchers,
+            source,
+            audit,
             ImportBuddyInvoicesInteractor(dispatchers, source, store, syncState, calendar),
             deliver,
             syncState,
@@ -379,6 +382,36 @@ class BuddyBackgroundTest {
         assertTrue(log.keys.isEmpty())
         assertEquals(BuddySyncState(), syncState.state.value)
         assertEquals(1, notifier.cancelledAll)
+    }
+
+    @Test
+    fun sync_onOpenMode_skipsKsefButStillDeliversReminders() = runTest {
+        source.invoices = listOf(testInvoice(1, dueDates = listOf(dueDate)))
+        sync(Unit)
+        source.canSync = false
+        source.invoices = source.invoices + testInvoice(2, dueDates = listOf(dueDate))
+
+        setNow(dueDate, hour = 10)
+        val outcome = sync(Unit)
+
+        assertNull(outcome.imported)
+        assertEquals(1, store.invoices.value.size)
+        assertEquals(1, notifier.shown.size)
+        assertTrue(audit.all.any { it.event == AuditEvent.BACKGROUND_SKIPPED })
+    }
+
+    @Test
+    fun finder_waitsForReviewAfterFirstImport() = runTest {
+        store.upsert(listOf(testInvoice(1, dueDates = listOf(dueDate))))
+        setNow(dueDate, hour = 10)
+        val gated =
+            DueReminderFinder(store, PaymentClassifier(), planner, settingsStore, log, syncState)
+
+        syncState.update { it.copy(initialReviewPending = true) }
+        assertTrue(gated.snapshot(calendar.nowLocal()).pending.isEmpty())
+
+        syncState.update { it.copy(initialReviewPending = false) }
+        assertEquals(1, gated.snapshot(calendar.nowLocal()).pending.size)
     }
 }
 

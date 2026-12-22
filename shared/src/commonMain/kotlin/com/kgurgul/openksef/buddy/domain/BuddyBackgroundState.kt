@@ -71,7 +71,40 @@ data class BuddySyncState(
     val lastSuccessAt: Instant? = null,
     val lastFailureAt: Instant? = null,
     val firstImportDone: Boolean = false,
+    /**
+     * Granica kompletności (HWM) potwierdzona przez KSeF, w pełnej precyzji z odpowiedzi. Nigdy nie
+     * pochodzi z zegara telefonu.
+     */
+    val cursor: String? = null,
+    /** Początek pobranej historii (data trwałego zapisu w KSeF). */
+    val historyFrom: String? = null,
+    /** Prośba o starszą historię: pobierz okno od tej chwili do [historyFrom], bez alarmów. */
+    val historyRequestedFrom: String? = null,
+    /** Po pierwszym imporcie przypomnienia czekają, aż użytkowniczka przejrzy listę. */
+    val initialReviewPending: Boolean = false,
+    /** Ostatni problem synchronizacji; null po udanym przebiegu bez problemów. */
+    val problem: SyncProblem? = null,
 )
+
+/** Problem synchronizacji widoczny na liście i w „O aplikacji”. Bez treści odpowiedzi KSeF. */
+enum class SyncProblem {
+    /** Trzeba zalogować się ponownie (brak zapamiętanego tokenu, wygasły lub cofnięty token). */
+    NEEDS_RECONNECT,
+    /** Token nie ma uprawnienia do odczytu faktur. */
+    FORBIDDEN,
+    /** KSeF poprosił o przerwę (429); dokończymy przy następnej synchronizacji. */
+    RATE_LIMITED,
+    /** Brak internetu albo przerwane połączenie. */
+    NETWORK,
+    /** Błąd po stronie KSeF (5xx). */
+    SERVER,
+    /** KSeF nie potwierdził granicy kompletności; kursor został na miejscu. */
+    INCOMPLETE,
+    /** Kolejne zapytania nie przesuwały się dalej; kursor został na miejscu. */
+    NO_PROGRESS,
+    /** Nie udało się pobrać lub odczytać części dokumentów. */
+    DOCUMENTS_FAILED,
+}
 
 interface BuddySyncStateStore {
     val state: StateFlow<BuddySyncState>

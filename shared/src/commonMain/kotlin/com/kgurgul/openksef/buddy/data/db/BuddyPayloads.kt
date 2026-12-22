@@ -76,6 +76,17 @@ internal data class DecisionPayload(
     val autoRemindersOff: Boolean = false,
     val manualDueDate: String? = null,
     val ignoredAt: String? = null,
+    val note: String = "",
+)
+
+/** Rozszerzony stan synchronizacji (kolumna `details`). */
+@Serializable
+internal data class SyncDetailsPayload(
+    val cursor: String? = null,
+    val historyFrom: String? = null,
+    val historyRequestedFrom: String? = null,
+    val initialReviewPending: Boolean = false,
+    val problem: String? = null,
 )
 
 @Serializable
@@ -154,6 +165,7 @@ internal fun LocalDecision.toPayload() =
         autoRemindersOff = autoRemindersOff,
         manualDueDate = manualDueDate?.toString(),
         ignoredAt = ignoredAt?.toString(),
+        note = note,
     )
 
 internal fun DecisionPayload.toDomain() =
@@ -163,6 +175,7 @@ internal fun DecisionPayload.toDomain() =
         autoRemindersOff = autoRemindersOff,
         manualDueDate = manualDueDate?.let(LocalDate::parse),
         ignoredAt = ignoredAt?.let(Instant::parse),
+        note = note,
     )
 
 internal fun ReminderSettings.toPayload() =

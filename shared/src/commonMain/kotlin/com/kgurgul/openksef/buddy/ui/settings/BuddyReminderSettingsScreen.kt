@@ -48,11 +48,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kgurgul.openksef.buddy.domain.OverdueRepeat
 import com.kgurgul.openksef.buddy.domain.ReminderSettings
+import com.kgurgul.openksef.buddy.ui.BuddyTopBar
 import com.kgurgul.openksef.buddy.ui.detail.ReminderTimePicker
 import com.kgurgul.openksef.buddy.ui.formatTime
 import com.kgurgul.openksef.buddy.ui.reminderText
 import com.kgurgul.openksef.ui.components.BackNavigationIconButton
-import com.kgurgul.openksef.ui.components.PrimaryTopAppBar
 import kotlinx.datetime.LocalTime
 import openksef.shared.generated.resources.Res
 import openksef.shared.generated.resources.buddy_overdue_daily
@@ -124,7 +124,7 @@ fun BuddyReminderSettingsScreen(
 
     Scaffold(
         topBar = {
-            PrimaryTopAppBar(
+            BuddyTopBar(
                 title = stringResource(Res.string.buddy_settings_title),
                 navigationIcon =
                     actions.onNavigateBack?.let { onBack ->

@@ -16,20 +16,28 @@
 
 package com.kgurgul.openksef.buddy.data
 
+import com.kgurgul.openksef.buddy.data.db.BuddyAuditEntity
 import com.kgurgul.openksef.buddy.data.db.BuddyDao
+import com.kgurgul.openksef.buddy.data.db.BuddyJson
 import com.kgurgul.openksef.buddy.data.db.BuddyNotificationEventEntity
 import com.kgurgul.openksef.buddy.data.db.BuddySyncStateEntity
+import com.kgurgul.openksef.buddy.data.db.SyncDetailsPayload
+import com.kgurgul.openksef.buddy.domain.AuditEntry
+import com.kgurgul.openksef.buddy.domain.AuditEvent
+import com.kgurgul.openksef.buddy.domain.BuddyAuditLog
 import com.kgurgul.openksef.buddy.domain.BuddyNotificationLog
 import com.kgurgul.openksef.buddy.domain.BuddySyncState
 import com.kgurgul.openksef.buddy.domain.BuddySyncStateStore
+import com.kgurgul.openksef.buddy.domain.SyncProblem
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Mutex
@@ -40,10 +48,18 @@ import kotlinx.datetime.LocalDate
 class RoomBuddyNotificationLog(
     private val dao: BuddyDao,
     private val cipher: BuddyCipher,
-    private val profile: BuddyProfile,
+    private val profiles: BuddyProfileProvider,
 ) : BuddyNotificationLog {
 
-    private fun profileKey(): String = cipher.lookupKey(profile.lookupValue)
+    constructor(
+        dao: BuddyDao,
+        cipher: BuddyCipher,
+        profile: BuddyProfile,
+    ) : this(dao, cipher, InMemoryBuddyProfileProvider(profile))
+
+    private val profileKeys = BuddyProfileKeys(cipher, profiles)
+
+    private suspend fun profileKey(): String = profileKeys.current()
 
     override suspend fun delivered(keys: Collection<String>): Set<String> {
         if (keys.isEmpty()) return emptySet()
@@ -79,21 +95,29 @@ class RoomBuddyNotificationLog(
 class RoomBuddySyncStateStore(
     private val dao: BuddyDao,
     private val cipher: BuddyCipher,
-    private val profile: BuddyProfile,
+    private val profiles: BuddyProfileProvider,
     scope: CoroutineScope,
 ) : BuddySyncStateStore {
 
+    constructor(
+        dao: BuddyDao,
+        cipher: BuddyCipher,
+        profile: BuddyProfile,
+        scope: CoroutineScope,
+    ) : this(dao, cipher, InMemoryBuddyProfileProvider(profile), scope)
+
     private val writeLock = Mutex()
 
-    private fun profileKey(): String = cipher.lookupKey(profile.lookupValue)
+    private val profileKeys = BuddyProfileKeys(cipher, profiles)
 
-    override val state: StateFlow<BuddySyncState> = flow {
-        emit(profileKey())
-    }
-        .flatMapLatest { key -> dao.observeSyncState(key) }
-        .map { it.toDomain() }
-        .catch { emit(BuddySyncState()) }
-        .stateIn(scope, SharingStarted.Eagerly, BuddySyncState())
+    private suspend fun profileKey(): String = profileKeys.current()
+
+    override val state: StateFlow<BuddySyncState> =
+        profileKeys.keys
+            .flatMapLatest { key -> if (key == null) flowOf(null) else dao.observeSyncState(key) }
+            .map { it.toDomain() }
+            .catch { emit(BuddySyncState()) }
+            .stateIn(scope, SharingStarted.Eagerly, BuddySyncState())
 
     override suspend fun current(): BuddySyncState = dao.syncState(profileKey()).toDomain()
 
@@ -108,6 +132,17 @@ class RoomBuddySyncStateStore(
                     lastSuccessAt = updated.lastSuccessAt?.toEpochMilliseconds(),
                     lastFailureAt = updated.lastFailureAt?.toEpochMilliseconds(),
                     firstImportDone = updated.firstImportDone,
+                    details =
+                        BuddyJson.encodeToString(
+                            SyncDetailsPayload.serializer(),
+                            SyncDetailsPayload(
+                                cursor = updated.cursor,
+                                historyFrom = updated.historyFrom,
+                                historyRequestedFrom = updated.historyRequestedFrom,
+                                initialReviewPending = updated.initialReviewPending,
+                                problem = updated.problem?.name,
+                            ),
+                        ),
                 )
             )
         }
@@ -117,13 +152,72 @@ class RoomBuddySyncStateStore(
         writeLock.withLock { dao.deleteSyncStateOfProfile(profileKey()) }
     }
 
-    private fun BuddySyncStateEntity?.toDomain(): BuddySyncState =
-        if (this == null) BuddySyncState()
-        else
-            BuddySyncState(
-                lastAttemptAt = lastAttemptAt?.let(Instant::fromEpochMilliseconds),
-                lastSuccessAt = lastSuccessAt?.let(Instant::fromEpochMilliseconds),
-                lastFailureAt = lastFailureAt?.let(Instant::fromEpochMilliseconds),
-                firstImportDone = firstImportDone,
+    private fun BuddySyncStateEntity?.toDomain(): BuddySyncState {
+        if (this == null) return BuddySyncState()
+        // Uszkodzone szczegóły dają pusty kursor: następny przebieg zacznie od historii, a
+        // deduplikacja po numerze KSeF nie doda faktur drugi raz.
+        val extra = runCatching {
+            BuddyJson.decodeFromString(SyncDetailsPayload.serializer(), details)
+        }
+            .getOrDefault(SyncDetailsPayload())
+        return BuddySyncState(
+            lastAttemptAt = lastAttemptAt?.let(Instant::fromEpochMilliseconds),
+            lastSuccessAt = lastSuccessAt?.let(Instant::fromEpochMilliseconds),
+            lastFailureAt = lastFailureAt?.let(Instant::fromEpochMilliseconds),
+            firstImportDone = firstImportDone,
+            cursor = extra.cursor,
+            historyFrom = extra.historyFrom,
+            historyRequestedFrom = extra.historyRequestedFrom,
+            initialReviewPending = extra.initialReviewPending,
+            problem = SyncProblem.entries.firstOrNull { it.name == extra.problem },
+        )
+    }
+}
+
+/** Dziennik zdarzeń profilu w Room; trzyma [BuddyAuditLog.MAX_ENTRIES] ostatnich wpisów. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class RoomBuddyAuditLog(
+    private val dao: BuddyDao,
+    private val cipher: BuddyCipher,
+    private val profiles: BuddyProfileProvider,
+) : BuddyAuditLog {
+
+    private val profileKeys = BuddyProfileKeys(cipher, profiles)
+
+    override val entries: Flow<List<AuditEntry>> =
+        profileKeys.keys.flatMapLatest { key ->
+            if (key == null) flowOf(emptyList())
+            else
+                dao.observeAudit(key, BuddyAuditLog.MAX_ENTRIES).map { rows ->
+                    rows.mapNotNull { row ->
+                        val event =
+                            AuditEvent.entries.firstOrNull { it.name == row.event }
+                                ?: return@mapNotNull null
+                        AuditEntry(
+                            Instant.fromEpochMilliseconds(row.at),
+                            event,
+                            row.count,
+                            row.code,
+                        )
+                    }
+                }
+        }
+
+    override suspend fun record(entry: AuditEntry) {
+        val key = profileKeys.current()
+        dao.insertAudit(
+            BuddyAuditEntity(
+                profileId = key,
+                at = entry.at.toEpochMilliseconds(),
+                event = entry.event.name,
+                count = entry.count,
+                code = entry.code,
             )
+        )
+        dao.pruneAudit(key, BuddyAuditLog.MAX_ENTRIES)
+    }
+
+    override suspend fun clear() {
+        dao.deleteAuditOfProfile(profileKeys.current())
+    }
 }

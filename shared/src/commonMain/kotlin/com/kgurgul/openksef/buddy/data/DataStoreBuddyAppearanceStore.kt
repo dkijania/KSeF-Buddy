@@ -19,6 +19,7 @@ package com.kgurgul.openksef.buddy.data
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.kgurgul.openksef.buddy.domain.AccentColor
@@ -46,11 +47,7 @@ class DataStoreBuddyAppearanceStore(
     override val appearance: StateFlow<BuddyAppearance> =
         dataStore.data
             .map { prefs ->
-                BuddyAppearance(
-                    name = prefs[NAME].orEmpty(),
-                    themeMode = enumOrDefault(prefs[THEME], ThemeMode.SYSTEM),
-                    accent = enumOrDefault(prefs[ACCENT], AccentColor.BLUE),
-                )
+                prefs.toAppearance()
             }
             // Uszkodzony plik nie blokuje aplikacji: zostaje wygląd domyślny.
             .catch { emit(BuddyAppearance()) }
@@ -58,24 +55,28 @@ class DataStoreBuddyAppearanceStore(
 
     override suspend fun update(transform: (BuddyAppearance) -> BuddyAppearance) {
         dataStore.edit { prefs ->
-            val current =
-                BuddyAppearance(
-                    name = prefs[NAME].orEmpty(),
-                    themeMode = enumOrDefault(prefs[THEME], ThemeMode.SYSTEM),
-                    accent = enumOrDefault(prefs[ACCENT], AccentColor.BLUE),
-                )
-            val updated = transform(current)
+            val updated = transform(prefs.toAppearance())
             val name = BuddyAppearance.cleanName(updated.name).trim()
             if (name.isEmpty()) prefs.remove(NAME) else prefs[NAME] = name
             prefs[THEME] = updated.themeMode.name
             prefs[ACCENT] = updated.accent.name
+            prefs[AUTO_SYNC] = updated.automaticSync
         }
     }
+
+    private fun Preferences.toAppearance() =
+        BuddyAppearance(
+            name = this[NAME].orEmpty(),
+            themeMode = enumOrDefault(this[THEME], ThemeMode.SYSTEM),
+            accent = enumOrDefault(this[ACCENT], AccentColor.BLUE),
+            automaticSync = this[AUTO_SYNC] == true,
+        )
 
     private companion object {
         val NAME = stringPreferencesKey("buddy_name")
         val THEME = stringPreferencesKey("buddy_theme_mode")
         val ACCENT = stringPreferencesKey("buddy_accent")
+        val AUTO_SYNC = booleanPreferencesKey("buddy_automatic_sync")
 
         inline fun <reified T : Enum<T>> enumOrDefault(value: String?, default: T): T =
             enumValues<T>().firstOrNull { it.name == value } ?: default
@@ -83,6 +84,18 @@ class DataStoreBuddyAppearanceStore(
 }
 
 internal const val BUDDY_APPEARANCE_FILE_NAME = "buddy_appearance.preferences_pb"
+
+internal const val BUDDY_PROFILE_FILE_NAME = "buddy_profile.preferences_pb"
+
+/** Aktywny profil Buddy'ego (środowisko i kontekst), obok preferencji aplikacji. */
+fun createBuddyProfileDataStore(): DataStore<Preferences> =
+    PreferenceDataStoreFactory.createWithPath(
+        produceFile = {
+            val main = dataStorePath()
+            val dir = main.substringBeforeLast('/', missingDelimiterValue = ".")
+            "$dir/$BUDDY_PROFILE_FILE_NAME".toPath()
+        }
+    )
 
 /** Plik w tym samym katalogu co preferencje aplikacji. */
 fun createBuddyAppearanceDataStore(): DataStore<Preferences> =

@@ -119,12 +119,22 @@ data class StoredInvoice(val localId: String, val invoice: BuddyInvoice)
  *   tylko przypomnieniom „Sprawdź dokument”, nie zastępuje danych z dokumentu
  * @property ignoredAt kiedy fakturę zignorowano (gest w lewo); bez przypomnień, osobna sekcja
  */
+/** Notatka do faktury: bez znaków sterujących, najwyżej [MAX_LENGTH] znaków. */
+object InvoiceNote {
+    const val MAX_LENGTH = 500
+
+    fun clean(raw: String): String =
+        raw.filter { it == '\n' || !it.isISOControl() }.take(MAX_LENGTH)
+}
+
 data class LocalDecision(
     val markedPaidAt: Instant? = null,
     val customReminders: List<LocalDateTime> = emptyList(),
     val autoRemindersOff: Boolean = false,
     val manualDueDate: LocalDate? = null,
     val ignoredAt: Instant? = null,
+    /** Notatka użytkowniczki, np. „zapłacone przelewem 12.03”; zapisana tylko na telefonie. */
+    val note: String = "",
 ) {
     val isMarkedPaid: Boolean
         get() = markedPaidAt != null

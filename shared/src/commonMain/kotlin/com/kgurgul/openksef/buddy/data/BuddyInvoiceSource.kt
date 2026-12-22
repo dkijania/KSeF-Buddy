@@ -22,7 +22,7 @@ import com.kgurgul.openksef.buddy.domain.BuddyInvoice
  * Wąski interfejs odczytu faktur zakupowych (rola nabywcy, KSeF `Subject2`) dla ekranów i workerów
  * Buddy'ego. Nie ma tu żadnej operacji wystawiania ani wysyłki faktur.
  *
- * Implementacje: lokalne demo (tylko build debug) i, w etapie 4, synchronizacja z KSeF.
+ * Implementacje: lokalne demo (tylko build debug) i synchronizacja z KSeF ([KsefBuddySource]).
  */
 interface BuddyInvoiceSource {
     /** True, gdy źródło podaje dane przykładowe; ekran pokazuje wtedy baner „Dane przykładowe”. */
@@ -33,7 +33,20 @@ interface BuddyInvoiceSource {
 
     /** Pobiera aktualny zestaw faktur otrzymanych. Może zwrócić dokumenty już znane. */
     suspend fun fetchReceivedInvoices(): List<BuddyInvoice>
+
+    /**
+     * Import do magazynu. Domyślnie pobiera wszystko i zapisuje; KSeF synchronizuje przyrostowo i
+     * zapisuje strona po stronie.
+     */
+    suspend fun importInto(store: BuddyInvoiceStore): ImportResult =
+        store.upsert(fetchReceivedInvoices())
+
+    /** Czy praca w tle może teraz synchronizować (tryb pracy w tle i dostęp do poświadczeń). */
+    suspend fun canSyncInBackground(): Boolean = true
 }
+
+/** Kwalifikator Koin dla lokalnego demo (dostarcza je tylko moduł wariantu debug). */
+val BuddyDemoSource = org.koin.core.qualifier.named("buddy-demo-source")
 
 /**
  * Akcje dostępne tylko w buildzie debug. W release nie ma implementacji, więc przyciski demo i

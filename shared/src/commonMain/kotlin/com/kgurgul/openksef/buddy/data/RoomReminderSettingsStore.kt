@@ -30,7 +30,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Mutex
@@ -47,21 +47,29 @@ import kotlinx.coroutines.sync.withLock
 class RoomReminderSettingsStore(
     private val dao: BuddyDao,
     private val cipher: BuddyCipher,
-    private val profile: BuddyProfile,
+    private val profiles: BuddyProfileProvider,
     scope: CoroutineScope,
 ) : ReminderSettingsStore {
 
+    constructor(
+        dao: BuddyDao,
+        cipher: BuddyCipher,
+        profile: BuddyProfile,
+        scope: CoroutineScope,
+    ) : this(dao, cipher, InMemoryBuddyProfileProvider(profile), scope)
+
     private val writeLock = Mutex()
 
-    private fun profileKey(): String = cipher.lookupKey(profile.lookupValue)
+    private val profileKeys = BuddyProfileKeys(cipher, profiles)
 
-    override val settings: StateFlow<ReminderSettings> = flow {
-        emit(profileKey())
-    }
-        .flatMapLatest { key -> dao.observeSettings(key) }
-        .map { it.toSettings() }
-        .catch { emit(ReminderSettings()) }
-        .stateIn(scope, SharingStarted.Eagerly, ReminderSettings())
+    private suspend fun profileKey(): String = profileKeys.current()
+
+    override val settings: StateFlow<ReminderSettings> =
+        profileKeys.keys
+            .flatMapLatest { key -> if (key == null) flowOf(null) else dao.observeSettings(key) }
+            .map { it.toSettings() }
+            .catch { emit(ReminderSettings()) }
+            .stateIn(scope, SharingStarted.Eagerly, ReminderSettings())
 
     override suspend fun current(): ReminderSettings = dao.settings(profileKey()).toSettings()
 

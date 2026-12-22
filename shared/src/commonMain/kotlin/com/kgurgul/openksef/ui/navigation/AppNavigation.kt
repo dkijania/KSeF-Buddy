@@ -48,6 +48,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
@@ -57,7 +58,12 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.kgurgul.openksef.buddy.data.BuddyDebugActions
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
+import com.kgurgul.openksef.buddy.data.BuddyProfile
+import com.kgurgul.openksef.buddy.data.BuddyProfileProvider
 import com.kgurgul.openksef.buddy.ui.BuddyDeepLinks
+import com.kgurgul.openksef.buddy.ui.LocalOpenBuddyAbout
+import com.kgurgul.openksef.buddy.ui.about.BuddyAboutScreen
+import com.kgurgul.openksef.buddy.ui.about.BuddyAboutViewModel
 import com.kgurgul.openksef.buddy.ui.detail.BuddyDetailScreen
 import com.kgurgul.openksef.buddy.ui.detail.BuddyDetailViewModel
 import com.kgurgul.openksef.buddy.ui.guide.TokenGuideScreen
@@ -82,6 +88,7 @@ import com.kgurgul.openksef.ui.settings.SellerConfigScreen
 import com.kgurgul.openksef.ui.settings.SellerConfigViewModel
 import com.kgurgul.openksef.ui.settings.SettingsScreen
 import com.kgurgul.openksef.ui.settings.SettingsViewModel
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import openksef.shared.generated.resources.Res
 import openksef.shared.generated.resources.buddy_tab_invoices
@@ -125,16 +132,21 @@ import org.koin.core.parameter.parametersOf
 /** Profil Buddy: imię, wygląd, token, usuwanie danych. */
 @Serializable data object BuddyProfileKey : NavKey
 
+/** „O aplikacji”: wersja, licencja, diagnostyka i dziennik synchronizacji. */
+@Serializable data object BuddyAboutKey : NavKey
+
 @Composable
 fun AppNavigation() {
     val backStack = remember { mutableStateListOf<Any>(LoginKey(autoLogin = true)) }
 
     val mainViewModel = koinViewModel<MainViewModel>()
 
-    // Ścieżka Buddy istnieje tylko, gdy DI dostarcza źródło faktur (na razie: demo w debug).
+    // Ścieżka Buddy: faktury z KSeF po zalogowaniu; lokalne demo tylko w buildzie debug.
     val koin = getKoin()
     val isBuddyAvailable = remember { koin.getOrNull<BuddyInvoiceSource>() != null }
     val isBuddyDemoAvailable = remember { koin.getOrNull<BuddyDebugActions>() != null }
+    val buddyProfiles = koinInject<BuddyProfileProvider>()
+    val navigationScope = rememberCoroutineScope()
     val buddyDeepLinks = koinInject<BuddyDeepLinks>()
     val pendingBuddyInvoice by buddyDeepLinks.pendingInvoice.collectAsState()
     LaunchedEffect(pendingBuddyInvoice) {
@@ -182,14 +194,20 @@ fun AppNavigation() {
                         LoginScreen(
                             viewModel = viewModel,
                             onLoginSuccess = {
+                                // Profil firmy aktywuje LoginViewModel; lista pokazuje jej faktury.
                                 backStack.clear()
-                                backStack.add(InvoiceListKey)
+                                backStack.add(
+                                    if (isBuddyAvailable) BuddyListKey else InvoiceListKey
+                                )
                             },
                             onDemoClick =
                                 if (isBuddyDemoAvailable) {
                                     {
-                                        backStack.clear()
-                                        backStack.add(BuddyListKey)
+                                        navigationScope.launch {
+                                            buddyProfiles.activate(BuddyProfile.DEMO)
+                                            backStack.clear()
+                                            backStack.add(BuddyListKey)
+                                        }
                                     }
                                 } else {
                                     null
@@ -250,6 +268,10 @@ fun AppNavigation() {
                         BuddyListScreen(
                             viewModel = koinViewModel<BuddyListViewModel>(),
                             onInvoiceClick = { localId -> backStack.add(BuddyDetailKey(localId)) },
+                            onOpenLogin = {
+                                backStack.clear()
+                                backStack.add(LoginKey())
+                            },
                         )
                     }
 
@@ -269,6 +291,17 @@ fun AppNavigation() {
                                 backStack.add(LoginKey())
                             },
                             onTokenGuideClick = { backStack.add(TokenGuideKey) },
+                            onLoggedOut = {
+                                backStack.clear()
+                                backStack.add(LoginKey())
+                            },
+                        )
+                    }
+
+                    entry<BuddyAboutKey> {
+                        BuddyAboutScreen(
+                            viewModel = koinViewModel<BuddyAboutViewModel>(),
+                            onNavigateBack = { backStack.removeLastOrNull() },
                         )
                     }
 
@@ -295,7 +328,13 @@ fun AppNavigation() {
 
     val currentTab = BuddyTab.of(backStack.lastOrNull())
     NativeNavigationContainer {
-        CompositionLocalProvider(LocalTopEntryKey provides entries.lastOrNull()?.contentKey) {
+        CompositionLocalProvider(
+            LocalTopEntryKey provides entries.lastOrNull()?.contentKey,
+            LocalOpenBuddyAbout provides
+                {
+                    if (backStack.lastOrNull() != BuddyAboutKey) backStack.add(BuddyAboutKey)
+                },
+        ) {
             Scaffold(
                 // Wcięcia systemowe obsługują ekrany; tu tylko miejsce na dolny pasek Buddy.
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
