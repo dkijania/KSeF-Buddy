@@ -16,6 +16,8 @@
 
 package com.kgurgul.openksef.ui.theme
 
+// Zmodyfikowano na potrzeby KSeF Buddy (2026). Zob. NOTICE.
+
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -82,8 +84,14 @@ private val DarkColorScheme =
     )
 
 @Composable
-fun OpenKsefTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+fun OpenKsefTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    accent: ThemeAccent? = null,
+    content: @Composable () -> Unit,
+) {
+    val base = if (darkTheme) DarkColorScheme else LightColorScheme
+    val colorScheme =
+        if (accent == null) base else base.withAccent(if (darkTheme) accent.dark else accent.light)
 
     MaterialTheme(
         colorScheme = colorScheme,

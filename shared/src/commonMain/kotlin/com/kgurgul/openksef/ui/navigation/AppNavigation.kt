@@ -22,11 +22,25 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +63,8 @@ import com.kgurgul.openksef.buddy.ui.detail.BuddyDetailViewModel
 import com.kgurgul.openksef.buddy.ui.guide.TokenGuideScreen
 import com.kgurgul.openksef.buddy.ui.list.BuddyListScreen
 import com.kgurgul.openksef.buddy.ui.list.BuddyListViewModel
+import com.kgurgul.openksef.buddy.ui.profile.BuddyProfileScreen
+import com.kgurgul.openksef.buddy.ui.profile.BuddyProfileViewModel
 import com.kgurgul.openksef.buddy.ui.settings.BuddyReminderSettingsScreen
 import com.kgurgul.openksef.buddy.ui.settings.BuddyReminderSettingsViewModel
 import com.kgurgul.openksef.common.ObserveAsEvents
@@ -67,6 +83,11 @@ import com.kgurgul.openksef.ui.settings.SellerConfigViewModel
 import com.kgurgul.openksef.ui.settings.SettingsScreen
 import com.kgurgul.openksef.ui.settings.SettingsViewModel
 import kotlinx.serialization.Serializable
+import openksef.shared.generated.resources.Res
+import openksef.shared.generated.resources.buddy_tab_invoices
+import openksef.shared.generated.resources.buddy_tab_profile
+import openksef.shared.generated.resources.buddy_tab_reminders
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.getKoin
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
@@ -100,6 +121,9 @@ import org.koin.core.parameter.parametersOf
 
 /** Przewodnik „Jak zdobyć token KSeF”. */
 @Serializable data object TokenGuideKey : NavKey
+
+/** Profil Buddy: imię, wygląd, token, usuwanie danych. */
+@Serializable data object BuddyProfileKey : NavKey
 
 @Composable
 fun AppNavigation() {
@@ -226,15 +250,25 @@ fun AppNavigation() {
                         BuddyListScreen(
                             viewModel = koinViewModel<BuddyListViewModel>(),
                             onInvoiceClick = { localId -> backStack.add(BuddyDetailKey(localId)) },
-                            onReminderSettingsClick = { backStack.add(BuddyReminderSettingsKey) },
                         )
                     }
 
                     entry<BuddyReminderSettingsKey> {
                         BuddyReminderSettingsScreen(
                             viewModel = koinViewModel<BuddyReminderSettingsViewModel>(),
-                            onNavigateBack = { backStack.removeLastOrNull() },
+                            onNavigateBack = null,
                             onInvoiceClick = { localId -> backStack.add(BuddyDetailKey(localId)) },
+                        )
+                    }
+
+                    entry<BuddyProfileKey> {
+                        BuddyProfileScreen(
+                            viewModel = koinViewModel<BuddyProfileViewModel>(),
+                            onOpenLogin = {
+                                backStack.clear()
+                                backStack.add(LoginKey())
+                            },
+                            onTokenGuideClick = { backStack.add(TokenGuideKey) },
                         )
                     }
 
@@ -259,13 +293,31 @@ fun AppNavigation() {
                 },
         )
 
+    val currentTab = BuddyTab.of(backStack.lastOrNull())
     NativeNavigationContainer {
         CompositionLocalProvider(LocalTopEntryKey provides entries.lastOrNull()?.contentKey) {
-            NavDisplay(
-                entries = entries,
-                modifier = Modifier.fillMaxSize().fullScreenBackGesture(),
-                onBack = { backStack.removeLastOrNull() },
-            )
+            Scaffold(
+                // Wcięcia systemowe obsługują ekrany; tu tylko miejsce na dolny pasek Buddy.
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                bottomBar = {
+                    if (currentTab != null) {
+                        BuddyBottomBar(
+                            selected = currentTab,
+                            onSelect = { tab -> backStack.selectBuddyTab(tab) },
+                        )
+                    }
+                },
+            ) { padding ->
+                NavDisplay(
+                    entries = entries,
+                    modifier =
+                        Modifier.fillMaxSize()
+                            .padding(padding)
+                            .consumeWindowInsets(padding)
+                            .fullScreenBackGesture(),
+                    onBack = { backStack.removeLastOrNull() },
+                )
+            }
         }
     }
 }
@@ -292,5 +344,71 @@ private fun NativeNavigationContainer(content: @Composable () -> Unit) {
                 )
     ) {
         content()
+    }
+}
+
+/** Zakładki dolnego paska KSeF Buddy. */
+internal enum class BuddyTab(val key: NavKey) {
+    INVOICES(BuddyListKey),
+    REMINDERS(BuddyReminderSettingsKey),
+    PROFILE(BuddyProfileKey);
+
+    companion object {
+        /** Zakładka ekranu na szczycie stosu; null dla ekranów bez dolnego paska. */
+        fun of(top: Any?): BuddyTab? = entries.firstOrNull { it.key == top }
+    }
+}
+
+/**
+ * Lista faktur zostaje na dole stosu, a inna zakładka leży nad nią. Dzięki temu „wstecz” z zakładki
+ * wraca do faktur, a stan listy (ViewModel) przetrwa przełączanie.
+ */
+internal fun MutableList<Any>.selectBuddyTab(tab: BuddyTab) {
+    if (lastOrNull() == tab.key) return
+    val listIndex = indexOf(BuddyListKey)
+    if (listIndex >= 0) {
+        while (size > listIndex + 1) removeAt(lastIndex)
+    } else {
+        clear()
+        add(BuddyListKey)
+    }
+    if (tab != BuddyTab.INVOICES) add(tab.key)
+}
+
+@Composable
+internal fun BuddyBottomBar(selected: BuddyTab, onSelect: (BuddyTab) -> Unit) {
+    NavigationBar {
+        BuddyTab.entries.forEach { tab ->
+            val label =
+                stringResource(
+                    when (tab) {
+                        BuddyTab.INVOICES -> Res.string.buddy_tab_invoices
+                        BuddyTab.REMINDERS -> Res.string.buddy_tab_reminders
+                        BuddyTab.PROFILE -> Res.string.buddy_tab_profile
+                    }
+                )
+            val isSelected = tab == selected
+            NavigationBarItem(
+                selected = isSelected,
+                onClick = { onSelect(tab) },
+                icon = {
+                    Icon(
+                        imageVector =
+                            when (tab) {
+                                BuddyTab.INVOICES ->
+                                    if (isSelected) Icons.AutoMirrored.Filled.ReceiptLong
+                                    else Icons.AutoMirrored.Outlined.ReceiptLong
+                                BuddyTab.REMINDERS ->
+                                    if (isSelected) Icons.Filled.Notifications
+                                    else Icons.Outlined.Notifications
+                                BuddyTab.PROFILE ->
+                                    if (isSelected) Icons.Filled.Person else Icons.Outlined.Person
+                            },
+                        contentDescription = null,
+                    )
+                },
+                label = { Text(label) },
+            )
+        }
     }
 }

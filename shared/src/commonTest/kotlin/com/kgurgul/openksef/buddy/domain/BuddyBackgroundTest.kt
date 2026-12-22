@@ -366,7 +366,15 @@ class BuddyBackgroundTest {
         deliver(Unit)
         syncState.update { it.copy(firstImportDone = true, lastSuccessAt = clock.now()) }
 
-        DeleteBuddyDataInteractor(dispatchers, store, settingsStore, notifier, log, syncState)(Unit)
+        DeleteBuddyDataInteractor(
+            dispatchers,
+            store,
+            settingsStore,
+            notifier,
+            log,
+            syncState,
+            InMemoryBuddyAppearanceStore(),
+        )(Unit)
 
         assertTrue(log.keys.isEmpty())
         assertEquals(BuddySyncState(), syncState.state.value)

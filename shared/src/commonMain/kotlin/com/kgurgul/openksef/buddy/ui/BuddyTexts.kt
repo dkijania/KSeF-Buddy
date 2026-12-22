@@ -16,7 +16,6 @@
 
 package com.kgurgul.openksef.buddy.ui
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import com.kgurgul.openksef.buddy.domain.BuddyReminder
@@ -129,15 +128,7 @@ fun sectionTitle(section: BuddySection): String =
         }
     )
 
-@Composable
-fun sectionColor(section: BuddySection): Color =
-    when (section) {
-        BuddySection.OVERDUE -> MaterialTheme.colorScheme.error
-        BuddySection.TO_PAY -> MaterialTheme.colorScheme.primary
-        BuddySection.TO_CHECK -> MaterialTheme.colorScheme.tertiary
-        BuddySection.PAID -> MaterialTheme.colorScheme.onSurfaceVariant
-        BuddySection.IGNORED -> MaterialTheme.colorScheme.outline
-    }
+@Composable fun sectionColor(section: BuddySection): Color = statusTone(section).content
 
 /** Krótki opis statusu: decyzja użytkowniczki, dane z faktury albo powód sprawdzenia. */
 @Composable

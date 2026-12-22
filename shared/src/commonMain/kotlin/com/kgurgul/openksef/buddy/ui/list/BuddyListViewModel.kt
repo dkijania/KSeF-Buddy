@@ -21,6 +21,7 @@ import androidx.lifecycle.viewModelScope
 import com.kgurgul.openksef.buddy.data.BuddyDebugActions
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
 import com.kgurgul.openksef.buddy.data.BuddyStorageUnavailableException
+import com.kgurgul.openksef.buddy.domain.BuddyAppearanceStore
 import com.kgurgul.openksef.buddy.domain.BuddyBackgroundPolicy
 import com.kgurgul.openksef.buddy.domain.BuddyCalendar
 import com.kgurgul.openksef.buddy.domain.BuddyNotifier
@@ -59,9 +60,11 @@ import openksef.shared.generated.resources.buddy_data_deleted
 import openksef.shared.generated.resources.buddy_delete_failed
 import openksef.shared.generated.resources.buddy_import_failed
 import openksef.shared.generated.resources.buddy_import_result
+import openksef.shared.generated.resources.buddy_paid_mark_cleared
 import openksef.shared.generated.resources.buddy_storage_unavailable_short
 import openksef.shared.generated.resources.buddy_swipe_ignored
 import openksef.shared.generated.resources.buddy_swipe_marked_paid
+import openksef.shared.generated.resources.buddy_unignored
 import org.jetbrains.compose.resources.StringResource
 
 /** Sekcja listy; [items] są już posortowane od najpilniejszych. */
@@ -97,6 +100,7 @@ data class BuddyCalendarUi(
  * @property isDataStale od dawna brak udanego odświeżenia; Android mógł wstrzymać pracę w tle
  * @property notificationsAllowed system pozwala pokazać przypomnienia
  * @property ignoredExpanded rozwinięta sekcja „Zignorowane” (domyślnie zwinięta)
+ * @property userName imię z profilu do powitania; puste, gdy nie podano
  */
 data class BuddyListUiState(
     val sections: List<BuddySectionUi> =
@@ -113,6 +117,7 @@ data class BuddyListUiState(
     val isDataStale: Boolean = false,
     val notificationsAllowed: Boolean = true,
     val ignoredExpanded: Boolean = false,
+    val userName: String = "",
 )
 
 /** Działanie gestu, które można cofnąć ze snackbara. */
@@ -148,6 +153,7 @@ class BuddyListViewModel(
     private val notifier: BuddyNotifier,
     source: BuddyInvoiceSource,
     private val calendar: BuddyCalendar,
+    appearanceStore: BuddyAppearanceStore,
     private val debugActions: BuddyDebugActions?,
 ) : ViewModel() {
 
@@ -184,12 +190,18 @@ class BuddyListViewModel(
     private val staticState =
         BuddyListUiState(isSampleData = source.isSampleData, hasDebugActions = debugActions != null)
 
+    /** Flagi ekranu razem z imieniem, żeby `combine` miało najwyżej pięć źródeł. */
+    private val flagsWithName =
+        combine(flags, appearanceStore.appearance) { flags, appearance ->
+            flags to appearance.name
+        }
+
     val uiState: StateFlow<BuddyListUiState> =
-        combine(storeRead, isImporting, selection, flags, syncStateStore.state) {
+        combine(storeRead, isImporting, selection, flagsWithName, syncStateStore.state) {
                 read,
                 importing,
                 selection,
-                flags,
+                (flags, userName),
                 sync ->
                 val assessments = (read as? StoreRead.Data)?.assessments ?: emptyList()
                 staticState.copy(
@@ -212,6 +224,7 @@ class BuddyListViewModel(
                     isDataStale = isStale(sync.lastSuccessAt, sync.lastAttemptAt),
                     notificationsAllowed = flags.notificationsAllowed,
                     ignoredExpanded = flags.ignoredExpanded,
+                    userName = userName,
                 )
             }
             .stateIn(
@@ -362,6 +375,27 @@ class BuddyListViewModel(
             BuddyUndo.Ignored(localId),
             Res.string.buddy_swipe_ignored,
         )
+    }
+
+    /**
+     * Gest na fakturze już rozstrzygniętej: przywraca zignorowaną albo cofa ręczne oznaczenie
+     * zapłaty. Zapłata zadeklarowana w dokumencie zostaje bez zmian.
+     */
+    fun onSwipeRestore(localId: String) {
+        val assessment = assessmentOf(localId) ?: return
+        val (params, message) =
+            when {
+                assessment.decision.isIgnored ->
+                    Params.Unignore(localId) to Res.string.buddy_unignored
+                assessment.decision.isMarkedPaid ->
+                    Params.ClearPaidMark(localId) to Res.string.buddy_paid_mark_cleared
+                else -> return
+            }
+        viewModelScope.launch {
+            if (tryUpdate(params)) {
+                eventChannel.send(BuddyListEvent.ShowMessage(UiText.Resource(message)))
+            }
+        }
     }
 
     fun onUndoClick(undo: BuddyUndo) {

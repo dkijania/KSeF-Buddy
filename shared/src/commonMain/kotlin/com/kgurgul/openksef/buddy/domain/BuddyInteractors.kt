@@ -157,8 +157,8 @@ class UpdateInvoiceDecisionInteractor(
 }
 
 /**
- * „Usuń dane z telefonu”: usuwa faktury, decyzje, ustawienia, rejestr powiadomień i stan
- * odświeżania profilu oraz aktywne alerty. Nie dotyka KSeF ani danych w innych aplikacjach.
+ * „Usuń dane z telefonu”: usuwa faktury, decyzje, ustawienia, rejestr powiadomień, stan odświeżania
+ * profilu, imię i wygląd oraz aktywne alerty. Nie dotyka KSeF ani danych w innych aplikacjach.
  * Wywoływane wyłącznie po potwierdzeniu w UI.
  */
 class DeleteBuddyDataInteractor(
@@ -168,6 +168,7 @@ class DeleteBuddyDataInteractor(
     private val notifier: BuddyNotifier,
     private val log: BuddyNotificationLog,
     private val syncState: BuddySyncStateStore,
+    private val appearanceStore: BuddyAppearanceStore,
 ) : ResultInteractor<Unit, Result<Unit>>() {
 
     override val dispatcher = dispatchersProvider.io
@@ -179,6 +180,7 @@ class DeleteBuddyDataInteractor(
             settingsStore.update { ReminderSettings() }
             log.clear()
             syncState.clear()
+            appearanceStore.reset()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

@@ -251,4 +251,45 @@
     <string name="buddy_section_ignored_show">Pokaż zignorowane</string>
     <string name="buddy_section_ignored_hide">Ukryj zignorowane</string>
     <string name="buddy_swipe_hint">Przesuń w prawo, aby oznaczyć jako zapłaconą, w lewo, aby zignorować.</string>
+    <!-- Wygląd listy -->
+    <string name="buddy_greeting">Cześć!</string>
+    <string name="buddy_greeting_name">Cześć, %1$s!</string>
+    <string name="buddy_greeting_subtitle">Twoje faktury zakupowe i terminy płatności</string>
+    <string name="buddy_pill_check">Sprawdź</string>
+    <string name="buddy_pill_paid">Zapłacona</string>
+    <string name="buddy_pill_ignored">Zignorowana</string>
+    <string name="buddy_swipe_restore_label">Przywróć</string>
+    <string name="buddy_swipe_unpaid_label">Niezapłacona</string>
+    <!-- Profil -->
+    <string name="buddy_profile_title">Profil</string>
+    <string name="buddy_profile_you">Twój profil</string>
+    <string name="buddy_profile_env_demo">Tryb demo: dane przykładowe</string>
+    <string name="buddy_profile_env_test">KSeF testowy</string>
+    <string name="buddy_profile_env_production">KSeF produkcyjny</string>
+    <string name="buddy_profile_about_you">O Tobie</string>
+    <string name="buddy_profile_name_label">Imię</string>
+    <string name="buddy_profile_name_hint">Do powitania. Zapisane tylko na tym telefonie.</string>
+    <string name="buddy_profile_appearance">Wygląd</string>
+    <string name="buddy_profile_theme">Motyw</string>
+    <string name="buddy_profile_theme_system">Systemowy</string>
+    <string name="buddy_profile_theme_light">Jasny</string>
+    <string name="buddy_profile_theme_dark">Ciemny</string>
+    <string name="buddy_profile_accent">Kolor</string>
+    <string name="buddy_accent_blue">Niebieski</string>
+    <string name="buddy_accent_teal">Morski</string>
+    <string name="buddy_accent_green">Zielony</string>
+    <string name="buddy_accent_purple">Fioletowy</string>
+    <string name="buddy_accent_pink">Różowy</string>
+    <string name="buddy_accent_orange">Pomarańczowy</string>
+    <string name="buddy_profile_account">Konto KSeF</string>
+    <string name="buddy_profile_token_hint">Token wpisujesz na ekranie logowania. Aplikacja nie pokazuje go ponownie.</string>
+    <string name="buddy_profile_change_token">Zmień token KSeF</string>
+    <string name="buddy_profile_login_with_token">Zaloguj się tokenem KSeF</string>
+    <string name="buddy_profile_token_guide">Jak zdobyć token?</string>
+    <string name="buddy_profile_data">Dane na telefonie</string>
+    <string name="buddy_profile_data_hint">Faktury, oznaczenia zapłaty, przypomnienia, imię i wygląd są zapisane tylko na tym telefonie. Faktury w KSeF zostają bez zmian.</string>
+    <!-- Dolny pasek -->
+    <string name="buddy_tab_invoices">Faktury</string>
+    <string name="buddy_tab_reminders">Powiadomienia</string>
+    <string name="buddy_tab_profile">Profil</string>
 </resources>

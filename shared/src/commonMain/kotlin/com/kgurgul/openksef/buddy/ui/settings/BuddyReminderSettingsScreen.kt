@@ -80,7 +80,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun BuddyReminderSettingsScreen(
     viewModel: BuddyReminderSettingsViewModel,
-    onNavigateBack: () -> Unit,
+    onNavigateBack: (() -> Unit)?,
     onInvoiceClick: (localId: String) -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -102,7 +102,8 @@ fun BuddyReminderSettingsScreen(
 }
 
 data class ReminderSettingsActions(
-    val onNavigateBack: () -> Unit = {},
+    /** Strzałka wstecz; null, gdy ekran jest zakładką dolnego paska. */
+    val onNavigateBack: (() -> Unit)? = null,
     val onInvoiceClick: (localId: String) -> Unit = {},
     val onEnabledChange: (Boolean) -> Unit = {},
     val onTimeSelected: (LocalTime) -> Unit = {},
@@ -125,7 +126,10 @@ fun BuddyReminderSettingsScreen(
         topBar = {
             PrimaryTopAppBar(
                 title = stringResource(Res.string.buddy_settings_title),
-                navigationIcon = { BackNavigationIconButton(onClick = actions.onNavigateBack) },
+                navigationIcon =
+                    actions.onNavigateBack?.let { onBack ->
+                        { BackNavigationIconButton(onClick = onBack) }
+                    },
             )
         }
     ) { padding ->

@@ -21,17 +21,21 @@ package com.kgurgul.openksef.di
 import com.kgurgul.openksef.buddy.data.BuddyCipher
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceStore
+import com.kgurgul.openksef.buddy.data.DataStoreBuddyAppearanceStore
 import com.kgurgul.openksef.buddy.data.RoomBuddyInvoiceStore
 import com.kgurgul.openksef.buddy.data.RoomBuddyNotificationLog
 import com.kgurgul.openksef.buddy.data.RoomBuddySyncStateStore
 import com.kgurgul.openksef.buddy.data.RoomReminderSettingsStore
+import com.kgurgul.openksef.buddy.data.createBuddyAppearanceDataStore
 import com.kgurgul.openksef.buddy.data.defaultBuddyCipher
 import com.kgurgul.openksef.buddy.domain.BackgroundSyncInteractor
+import com.kgurgul.openksef.buddy.domain.BuddyAppearanceStore
 import com.kgurgul.openksef.buddy.domain.BuddyBackgroundScheduler
 import com.kgurgul.openksef.buddy.domain.BuddyCalendar
 import com.kgurgul.openksef.buddy.domain.BuddyNotificationLog
 import com.kgurgul.openksef.buddy.domain.BuddyNotifier
 import com.kgurgul.openksef.buddy.domain.BuddyReminderCoordinator
+import com.kgurgul.openksef.buddy.domain.BuddySessionCloser
 import com.kgurgul.openksef.buddy.domain.BuddySyncStateStore
 import com.kgurgul.openksef.buddy.domain.CheckInvoiceReminderInteractor
 import com.kgurgul.openksef.buddy.domain.DeleteBuddyDataInteractor
@@ -49,6 +53,7 @@ import com.kgurgul.openksef.buddy.domain.defaultBuddyNotifier
 import com.kgurgul.openksef.buddy.ui.BuddyDeepLinks
 import com.kgurgul.openksef.buddy.ui.detail.BuddyDetailViewModel
 import com.kgurgul.openksef.buddy.ui.list.BuddyListViewModel
+import com.kgurgul.openksef.buddy.ui.profile.BuddyProfileViewModel
 import com.kgurgul.openksef.buddy.ui.settings.BuddyReminderSettingsViewModel
 import com.kgurgul.openksef.common.DefaultDispatchersProvider
 import com.kgurgul.openksef.common.IDispatchersProvider
@@ -71,6 +76,7 @@ import com.kgurgul.openksef.data.repository.RoomSellerConfigRepository
 import com.kgurgul.openksef.data.repository.SellerConfigRepository
 import com.kgurgul.openksef.domain.biometric.BiometricAuthenticator
 import com.kgurgul.openksef.domain.biometric.defaultBiometricAuthenticator
+import com.kgurgul.openksef.domain.invoke
 import com.kgurgul.openksef.domain.observable.InvoiceTemplatesObservable
 import com.kgurgul.openksef.domain.observable.SellerConfigObservable
 import com.kgurgul.openksef.domain.observable.SessionExpiredObservable
@@ -185,6 +191,17 @@ val appModule = module {
 
     // KSeF Buddy. Źródło faktur (BuddyInvoiceSource) i akcje debug (BuddyDebugActions) dostarcza
     // moduł wariantu builda; bez źródła ścieżka Buddy jest niedostępna.
+    // Wygląd (imię, motyw, kolor) jest potrzebny zawsze, także przed wyborem źródła faktur.
+    single<BuddyAppearanceStore> {
+        DataStoreBuddyAppearanceStore(
+            createBuddyAppearanceDataStore(),
+            CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        )
+    }
+    single {
+        val closeSession = get<CloseSessionInteractor>()
+        BuddySessionCloser { closeSession() }
+    }
     single { BuddyCalendar() }
     single { PaymentClassifier() }
     single { ReminderPlanner() }
@@ -222,10 +239,22 @@ val appModule = module {
     factoryOf(::UpdateInvoiceDecisionInteractor)
     factoryOf(::CheckInvoiceReminderInteractor)
     viewModel {
-        BuddyListViewModel(get(), get(), get(), get(), get(), get(), get(), get(), getOrNull())
+        BuddyListViewModel(
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            getOrNull(),
+        )
     }
     viewModel { params ->
         BuddyDetailViewModel(params.get(), get(), get(), get(), get(), get(), get(), getOrNull())
     }
     viewModelOf(::BuddyReminderSettingsViewModel)
+    viewModelOf(::BuddyProfileViewModel)
 }
