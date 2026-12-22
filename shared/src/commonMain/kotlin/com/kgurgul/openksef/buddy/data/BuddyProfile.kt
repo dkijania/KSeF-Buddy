@@ -134,6 +134,12 @@ internal class BuddyProfileKeys(
 
     suspend fun current(): String = keyOf(profiles.require())
 
+    /**
+     * Klucz aktywnego profilu albo null, gdy nikt nie jest zalogowany (np. pierwsze uruchomienie po
+     * aktualizacji). Odczyty w tle zwracają wtedy wartości domyślne zamiast wyjątku.
+     */
+    suspend fun currentOrNull(): String? = profiles.current()?.let(::keyOf)
+
     /** Klucz aktywnego profilu; null, gdy profilu brak. */
     val keys: Flow<String?> =
         profiles.profiles.map { profile -> profile?.let(::keyOf) }.distinctUntilChanged()

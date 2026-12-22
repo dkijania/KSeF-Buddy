@@ -146,6 +146,8 @@ class RoomBuddyInvoiceStore(
 
     override suspend fun deleteProfileData() {
         writeLock.withLock {
+            // Bez aktywnego profilu nie ma danych firmy do usunięcia.
+            if (profiles.current() == null) return
             val key =
                 try {
                     profileKey()
@@ -164,7 +166,8 @@ class RoomBuddyInvoiceStore(
 
     private suspend fun updateDecision(localId: String, change: (LocalDecision) -> LocalDecision) {
         writeLock.withLock {
-            val key = profileKey()
+            // Po wylogowaniu decyzje nie mają adresata; ekran faktury i tak jest już zamknięty.
+            val key = profileKeys.currentOrNull() ?: return
             require(dao.countInvoice(localId, key) > 0) { "Unknown invoice" }
             val current = dao.decision(localId)?.decrypt(key) ?: LocalDecision()
             val updated = change(current)

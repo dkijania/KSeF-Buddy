@@ -17,11 +17,22 @@
 package com.kgurgul.openksef.buddy.data
 
 import androidx.room.Room
+import com.kgurgul.openksef.buddy.FakeBuddyNotifier
+import com.kgurgul.openksef.buddy.TODAY
+import com.kgurgul.openksef.buddy.calendarAt
 import com.kgurgul.openksef.buddy.domain.AuditEntry
 import com.kgurgul.openksef.buddy.domain.AuditEvent
 import com.kgurgul.openksef.buddy.domain.BuddyAuditLog
+import com.kgurgul.openksef.buddy.domain.BuddyBackgroundScheduler
+import com.kgurgul.openksef.buddy.domain.BuddySyncState
+import com.kgurgul.openksef.buddy.domain.DueReminderFinder
+import com.kgurgul.openksef.buddy.domain.PaymentClassifier
+import com.kgurgul.openksef.buddy.domain.ReminderPlanner
+import com.kgurgul.openksef.buddy.domain.ReminderSettings
+import com.kgurgul.openksef.buddy.domain.RescheduleRemindersInteractor
 import com.kgurgul.openksef.buddy.domain.SyncProblem
 import com.kgurgul.openksef.buddy.testInvoice
+import com.kgurgul.openksef.common.TestDispatchersProvider
 import com.kgurgul.openksef.data.local.db.AppDatabase
 import com.kgurgul.openksef.data.local.db.getRoomDatabase
 import java.io.File
@@ -32,8 +43,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -168,5 +181,71 @@ class RoomBuddySyncAndAuditTest {
         val profiles = InMemoryBuddyProfileProvider(null)
         val store = RoomBuddySyncStateStore(db().buddyDao(), cipher, profiles, scope())
         assertNull(store.state.value.cursor)
+    }
+
+    /**
+     * Regresja: pierwsze uruchomienie po aktualizacji (brak aktywnego profilu). Planowanie
+     * przypomnień przy starcie czytało stan synchronizacji i zamykało aplikację wyjątkiem.
+     */
+    @Test
+    fun noActiveProfile_startupReminderPlanning_doesNotThrow() = runBlocking {
+        val profiles = InMemoryBuddyProfileProvider(null)
+        val dao = db().buddyDao()
+        val invoices = RoomBuddyInvoiceStore(dao, cipher, profiles)
+        val settings = RoomReminderSettingsStore(dao, cipher, profiles, scope())
+        val log = RoomBuddyNotificationLog(dao, cipher, profiles)
+        val sync = RoomBuddySyncStateStore(dao, cipher, profiles, scope())
+        val audit = RoomBuddyAuditLog(dao, cipher, profiles)
+        val calendar = calendarAt()
+        val scheduler = RecordingScheduler()
+        val finder =
+            DueReminderFinder(invoices, PaymentClassifier(), ReminderPlanner(), settings, log, sync)
+        val reschedule =
+            RescheduleRemindersInteractor(
+                TestDispatchersProvider(Dispatchers.Unconfined),
+                finder,
+                ReminderPlanner(),
+                log,
+                FakeBuddyNotifier(),
+                scheduler,
+                calendar,
+            )
+
+        assertTrue(finder.snapshot(calendar.nowLocal()).pending.isEmpty())
+        reschedule(Unit)
+
+        // Odczyty dają wartości domyślne, zapisy bez profilu nic nie robią.
+        assertEquals(BuddySyncState(), sync.current())
+        assertEquals(ReminderSettings(), settings.current())
+        sync.update { it.copy(firstImportDone = true) }
+        settings.update { it.copy(enabled = false) }
+        log.markDelivered(listOf("k"), TODAY)
+        assertTrue(log.delivered(listOf("k")).isEmpty())
+        log.prune(TODAY)
+        audit.record(AuditEntry(Instant.fromEpochSeconds(1), AuditEvent.SYNC_STARTED))
+        audit.clear()
+        sync.clear()
+        invoices.setNote("brak", "notatka")
+        invoices.deleteProfileData()
+        assertTrue(audit.entries.first().isEmpty())
+
+        // Po zalogowaniu wszystko działa dla nowej firmy, bez śladów zapisów sprzed logowania.
+        profiles.activate(firm)
+        assertEquals(BuddySyncState(), sync.current())
+        assertEquals(ReminderSettings(), settings.current())
+    }
+
+    private class RecordingScheduler : BuddyBackgroundScheduler {
+        var checks = 0
+
+        override fun ensurePeriodicWork() = Unit
+
+        override fun scheduleReminderCheck(delay: Duration) {
+            checks++
+        }
+
+        override fun cancelReminderCheck() = Unit
+
+        override fun cancelAll() = Unit
     }
 }

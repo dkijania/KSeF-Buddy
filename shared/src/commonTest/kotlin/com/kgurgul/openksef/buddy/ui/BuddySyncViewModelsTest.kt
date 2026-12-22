@@ -26,6 +26,7 @@ import com.kgurgul.openksef.buddy.data.InMemoryBuddyProfileProvider
 import com.kgurgul.openksef.buddy.domain.AuditEntry
 import com.kgurgul.openksef.buddy.domain.AuditEvent
 import com.kgurgul.openksef.buddy.domain.BuddyAppInfo
+import com.kgurgul.openksef.buddy.domain.BuddySection
 import com.kgurgul.openksef.buddy.domain.BuddySessionCloser
 import com.kgurgul.openksef.buddy.domain.CheckInvoiceReminderInteractor
 import com.kgurgul.openksef.buddy.domain.DeleteBuddyDataInteractor
@@ -41,6 +42,7 @@ import com.kgurgul.openksef.buddy.domain.LogoutBuddyInteractor
 import com.kgurgul.openksef.buddy.domain.ObserveBuddyInvoicesInteractor
 import com.kgurgul.openksef.buddy.domain.PaymentClassifier
 import com.kgurgul.openksef.buddy.domain.ReminderPlanner
+import com.kgurgul.openksef.buddy.domain.ReviewReason
 import com.kgurgul.openksef.buddy.domain.SyncProblem
 import com.kgurgul.openksef.buddy.domain.UpdateInvoiceDecisionInteractor
 import com.kgurgul.openksef.buddy.sixCaseInvoices
@@ -152,7 +154,13 @@ class BuddySyncViewModelsTest {
         assertFalse(state.isSampleData)
         assertFalse(state.hasDebugActions)
         assertEquals(1, state.pendingDocuments)
-        assertTrue(state.missingDueDates >= 1)
+        // Licznik „bez terminu” nie obejmuje korekt, rat ani faktur czekających na XML.
+        val toCheck = state.sections.first { it.section == BuddySection.TO_CHECK }.items
+        assertEquals(
+            toCheck.count { it.reviewReason == ReviewReason.NO_DUE_DATE },
+            state.missingDueDates,
+        )
+        assertTrue(state.missingDueDates in 1 until toCheck.size)
         assertEquals(Instant.parse("2026-11-21T09:00:00Z"), state.historyFrom)
         // Ostatnia próba (teraz) różni się od ostatniego sukcesu.
         assertTrue(state.lastAttemptAt != null)

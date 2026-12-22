@@ -20,6 +20,8 @@ import com.kgurgul.openksef.buddy.data.BuddyInvoiceSource
 import com.kgurgul.openksef.buddy.data.BuddyInvoiceStore
 import com.kgurgul.openksef.buddy.data.BuddyStorageUnavailableException
 import com.kgurgul.openksef.common.IDispatchersProvider
+import com.kgurgul.openksef.common.KsefLogger
+import com.kgurgul.openksef.common.toSafeLogDescription
 import com.kgurgul.openksef.domain.ResultInteractor
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
@@ -299,7 +301,7 @@ class BuddyReminderCoordinator(
         scope.launch {
             combine(store.invoices, store.decisions, settingsStore.settings) { _, _, _ -> Unit }
                 .debounce(RESCHEDULE_DEBOUNCE_MS)
-                .catch { e -> if (e !is BuddyStorageUnavailableException) throw e }
+                .catch { e -> reportBackgroundFailure(e) }
                 .collectLatest {
                     try {
                         reschedule(Unit)
@@ -307,9 +309,19 @@ class BuddyReminderCoordinator(
                         throw e
                     } catch (_: BuddyStorageUnavailableException) {
                         // Lista pokazuje stan wymagający działania; tu nie ma czego planować.
+                    } catch (e: Exception) {
+                        // Planowanie w tle nie może zamknąć aplikacji. Następna zmiana danych
+                        // (albo zadanie okresowe WorkManager) spróbuje ponownie.
+                        reportBackgroundFailure(e)
                     }
                 }
         }
+    }
+
+    private fun reportBackgroundFailure(e: Throwable) {
+        if (e is BuddyStorageUnavailableException) return
+        // Tylko typ błędu: bez komunikatu, który mógłby zawierać dane faktur.
+        KsefLogger.w { "Buddy reminders: ${e.toSafeLogDescription()}" }
     }
 
     private companion object {

@@ -59,11 +59,9 @@ class RoomBuddyNotificationLog(
 
     private val profileKeys = BuddyProfileKeys(cipher, profiles)
 
-    private suspend fun profileKey(): String = profileKeys.current()
-
     override suspend fun delivered(keys: Collection<String>): Set<String> {
         if (keys.isEmpty()) return emptySet()
-        val key = profileKey()
+        val key = profileKeys.currentOrNull() ?: return emptySet()
         return keys.distinct().chunked(MAX_QUERY_ARGS).flatMapTo(mutableSetOf()) { chunk ->
             dao.deliveredEvents(key, chunk)
         }
@@ -71,18 +69,20 @@ class RoomBuddyNotificationLog(
 
     override suspend fun markDelivered(keys: Collection<String>, day: LocalDate) {
         if (keys.isEmpty()) return
-        val key = profileKey()
+        val key = profileKeys.currentOrNull() ?: return
         dao.upsertEvents(
             keys.distinct().map { BuddyNotificationEventEntity(key, it, day.toString()) }
         )
     }
 
     override suspend fun prune(before: LocalDate) {
-        dao.pruneEvents(profileKey(), before.toString())
+        val key = profileKeys.currentOrNull() ?: return
+        dao.pruneEvents(key, before.toString())
     }
 
     override suspend fun clear() {
-        dao.deleteEventsOfProfile(profileKey())
+        val key = profileKeys.currentOrNull() ?: return
+        dao.deleteEventsOfProfile(key)
     }
 
     private companion object {
@@ -110,8 +110,6 @@ class RoomBuddySyncStateStore(
 
     private val profileKeys = BuddyProfileKeys(cipher, profiles)
 
-    private suspend fun profileKey(): String = profileKeys.current()
-
     override val state: StateFlow<BuddySyncState> =
         profileKeys.keys
             .flatMapLatest { key -> if (key == null) flowOf(null) else dao.observeSyncState(key) }
@@ -119,11 +117,13 @@ class RoomBuddySyncStateStore(
             .catch { emit(BuddySyncState()) }
             .stateIn(scope, SharingStarted.Eagerly, BuddySyncState())
 
-    override suspend fun current(): BuddySyncState = dao.syncState(profileKey()).toDomain()
+    override suspend fun current(): BuddySyncState =
+        profileKeys.currentOrNull()?.let { dao.syncState(it) }.toDomain()
 
     override suspend fun update(transform: (BuddySyncState) -> BuddySyncState) {
         writeLock.withLock {
-            val key = profileKey()
+            // Bez aktywnego profilu nie ma czyjego stanu zapisać (np. wylogowanie w trakcie).
+            val key = profileKeys.currentOrNull() ?: return
             val updated = transform(dao.syncState(key).toDomain())
             dao.upsertSyncState(
                 BuddySyncStateEntity(
@@ -149,7 +149,10 @@ class RoomBuddySyncStateStore(
     }
 
     override suspend fun clear() {
-        writeLock.withLock { dao.deleteSyncStateOfProfile(profileKey()) }
+        writeLock.withLock {
+            val key = profileKeys.currentOrNull() ?: return
+            dao.deleteSyncStateOfProfile(key)
+        }
     }
 
     private fun BuddySyncStateEntity?.toDomain(): BuddySyncState {
@@ -204,7 +207,8 @@ class RoomBuddyAuditLog(
         }
 
     override suspend fun record(entry: AuditEntry) {
-        val key = profileKeys.current()
+        // Zdarzenia bez profilu nie mają właściciela: pomijamy je zamiast przerywać pracę.
+        val key = profileKeys.currentOrNull() ?: return
         dao.insertAudit(
             BuddyAuditEntity(
                 profileId = key,
@@ -218,6 +222,7 @@ class RoomBuddyAuditLog(
     }
 
     override suspend fun clear() {
-        dao.deleteAuditOfProfile(profileKeys.current())
+        val key = profileKeys.currentOrNull() ?: return
+        dao.deleteAuditOfProfile(key)
     }
 }

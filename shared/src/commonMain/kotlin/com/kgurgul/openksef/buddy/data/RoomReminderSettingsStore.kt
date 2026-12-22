@@ -62,8 +62,6 @@ class RoomReminderSettingsStore(
 
     private val profileKeys = BuddyProfileKeys(cipher, profiles)
 
-    private suspend fun profileKey(): String = profileKeys.current()
-
     override val settings: StateFlow<ReminderSettings> =
         profileKeys.keys
             .flatMapLatest { key -> if (key == null) flowOf(null) else dao.observeSettings(key) }
@@ -71,11 +69,12 @@ class RoomReminderSettingsStore(
             .catch { emit(ReminderSettings()) }
             .stateIn(scope, SharingStarted.Eagerly, ReminderSettings())
 
-    override suspend fun current(): ReminderSettings = dao.settings(profileKey()).toSettings()
+    override suspend fun current(): ReminderSettings =
+        profileKeys.currentOrNull()?.let { dao.settings(it) }.toSettings()
 
     override suspend fun update(transform: (ReminderSettings) -> ReminderSettings) {
         writeLock.withLock {
-            val key = profileKey()
+            val key = profileKeys.currentOrNull() ?: return
             val updated = transform(dao.settings(key).toSettings())
             dao.upsertSettings(
                 BuddyReminderSettingsEntity(

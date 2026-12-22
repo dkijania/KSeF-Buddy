@@ -36,6 +36,7 @@ import com.kgurgul.openksef.buddy.domain.DocumentStatus
 import com.kgurgul.openksef.buddy.domain.ImportBuddyInvoicesInteractor
 import com.kgurgul.openksef.buddy.domain.InvoiceAssessment
 import com.kgurgul.openksef.buddy.domain.ObserveBuddyInvoicesInteractor
+import com.kgurgul.openksef.buddy.domain.ReviewReason
 import com.kgurgul.openksef.buddy.domain.SyncProblem
 import com.kgurgul.openksef.buddy.domain.UpdateInvoiceDecisionInteractor
 import com.kgurgul.openksef.buddy.domain.UpdateInvoiceDecisionInteractor.Params
@@ -254,7 +255,12 @@ class BuddyListViewModel(
                             it.invoice.documentStatus == DocumentStatus.PENDING &&
                                 it.section != BuddySection.IGNORED
                         },
-                    missingDueDates = assessments.count { it.section == BuddySection.TO_CHECK },
+                    // Tylko brak terminu: korekty, raty i zapłaty częściowe mają własne opisy.
+                    missingDueDates =
+                        assessments.count {
+                            it.section == BuddySection.TO_CHECK &&
+                                it.reviewReason == ReviewReason.NO_DUE_DATE
+                        },
                     initialReviewPending = sync.initialReviewPending,
                     historyFrom = sync.historyFrom?.let { parseInstantOrNull(it) },
                     notificationsAllowed = flags.notificationsAllowed,
