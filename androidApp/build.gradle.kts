@@ -8,6 +8,11 @@ plugins {
     alias(libs.plugins.baselineprofile)
 }
 
+val buddyRelease =
+    Properties().apply {
+        file("buddy-release.properties").reader(Charsets.UTF_8).use { load(it) }
+    }
+
 android {
     namespace = "com.kgurgul.openksef"
     compileSdk {
@@ -18,11 +23,15 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.kgurgul.openksef"
+        // KSeF Buddy: identyfikator i wersja w buddy-release.properties (jedno miejsce na wydanie).
+        // Zmienne VERSION_CODE / VERSION_NAME z CI upstreamu nadal mają pierwszeństwo.
+        applicationId = buddyRelease.getProperty("applicationId")
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = System.getenv("VERSION_NAME") ?: "1.0"
+        versionCode =
+            System.getenv("VERSION_CODE")?.toIntOrNull()
+                ?: buddyRelease.getProperty("versionCode").toInt()
+        versionName = System.getenv("VERSION_NAME") ?: buddyRelease.getProperty("versionName")
     }
     packaging {
         resources {

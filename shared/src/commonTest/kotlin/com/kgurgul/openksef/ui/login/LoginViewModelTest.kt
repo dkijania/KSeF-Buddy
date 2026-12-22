@@ -171,6 +171,46 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun production_requiresConfirmation() = runTest {
+        val viewModel = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.onEnvironmentChanged(KsefEnvironment.PRODUCTION)
+        assertTrue(viewModel.uiState.value.showProductionConfirmation)
+        assertEquals(KsefEnvironment.TEST, viewModel.uiState.value.environment)
+
+        viewModel.onProductionDismiss()
+        assertFalse(viewModel.uiState.value.showProductionConfirmation)
+        assertEquals(KsefEnvironment.TEST, viewModel.uiState.value.environment)
+
+        viewModel.onEnvironmentChanged(KsefEnvironment.PRODUCTION)
+        viewModel.onProductionConfirm()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.showProductionConfirmation)
+        assertEquals(KsefEnvironment.PRODUCTION, viewModel.uiState.value.environment)
+    }
+
+    @Test
+    fun testAndDemo_switchWithoutConfirmation_savedProductionIsKept() = runTest {
+        val viewModel = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.onEnvironmentChanged(KsefEnvironment.DEMO)
+        assertEquals(KsefEnvironment.DEMO, viewModel.uiState.value.environment)
+        assertFalse(viewModel.uiState.value.showProductionConfirmation)
+
+        // Wcześniej świadomie wybrana produkcja (zapamiętane dane) nie pyta drugi raz.
+        val remembered =
+            createViewModel(
+                savedNip = "1234567890",
+                savedToken = "token",
+                savedEnvironment = KsefEnvironment.PRODUCTION,
+            )
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(KsefEnvironment.PRODUCTION, remembered.uiState.value.environment)
+        assertFalse(remembered.uiState.value.showProductionConfirmation)
+    }
+
+    @Test
     fun onNipChanged_updatesState() = runTest {
         val viewModel = createViewModel()
         testDispatcher.scheduler.advanceUntilIdle()
@@ -268,9 +308,10 @@ class LoginViewModelTest {
         val viewModel = createViewModel()
         testDispatcher.scheduler.advanceUntilIdle()
 
-        viewModel.onEnvironmentChanged(KsefEnvironment.PRODUCTION)
+        // KSeF Buddy: produkcja dopiero po potwierdzeniu (zob. production_requiresConfirmation).
+        viewModel.onEnvironmentChanged(KsefEnvironment.DEMO)
 
-        assertEquals(KsefEnvironment.PRODUCTION, viewModel.uiState.value.environment)
+        assertEquals(KsefEnvironment.DEMO, viewModel.uiState.value.environment)
     }
 
     @Test

@@ -382,4 +382,9 @@
     <string name="buddy_note_save">Zapisz notatkę</string>
     <string name="buddy_note_saved">Zapisano notatkę</string>
     <string name="buddy_note_indicator">Ma notatkę</string>
+    <!-- Świadomy wybór środowiska produkcyjnego na ekranie logowania -->
+    <string name="buddy_production_confirm_title">Połączyć z produkcyjnym KSeF?</string>
+    <string name="buddy_production_confirm_body">Produkcja to prawdziwe faktury Twojej firmy. Buddy tylko je czyta: nic nie wysyła i nie zmienia w KSeF. Token z uprawnieniem do odczytu faktur wpisz wyłącznie na tym telefonie. Do prób używaj środowiska TEST z danymi fikcyjnymi.</string>
+    <string name="buddy_production_confirm_ok">Tak, produkcja</string>
+    <string name="buddy_production_confirm_cancel">Zostań przy obecnym</string>
 </resources>

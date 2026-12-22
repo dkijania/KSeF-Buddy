@@ -53,6 +53,10 @@ import openksef.shared.generated.resources.biometric_prompt_title
 import openksef.shared.generated.resources.buddy_login_demo
 import openksef.shared.generated.resources.buddy_login_demo_hint
 import openksef.shared.generated.resources.buddy_logo
+import openksef.shared.generated.resources.buddy_production_confirm_body
+import openksef.shared.generated.resources.buddy_production_confirm_cancel
+import openksef.shared.generated.resources.buddy_production_confirm_ok
+import openksef.shared.generated.resources.buddy_production_confirm_title
 import openksef.shared.generated.resources.buddy_token_guide_link
 import openksef.shared.generated.resources.login_environment_label
 import openksef.shared.generated.resources.login_nip_label
@@ -114,6 +118,8 @@ fun LoginScreen(
         snackbarHostState = snackbarHostState,
         onDemoClick = onDemoClick,
         onTokenGuideClick = onTokenGuideClick,
+        onProductionConfirm = viewModel::onProductionConfirm,
+        onProductionDismiss = viewModel::onProductionDismiss,
     )
 }
 
@@ -131,8 +137,28 @@ fun LoginScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onDemoClick: (() -> Unit)? = null,
     onTokenGuideClick: (() -> Unit)? = null,
+    onProductionConfirm: () -> Unit = {},
+    onProductionDismiss: () -> Unit = {},
 ) {
     val focusManager = LocalFocusManager.current
+
+    if (uiState.showProductionConfirmation) {
+        AlertDialog(
+            onDismissRequest = onProductionDismiss,
+            title = { Text(stringResource(Res.string.buddy_production_confirm_title)) },
+            text = { Text(stringResource(Res.string.buddy_production_confirm_body)) },
+            confirmButton = {
+                TextButton(onClick = onProductionConfirm) {
+                    Text(stringResource(Res.string.buddy_production_confirm_ok))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onProductionDismiss) {
+                    Text(stringResource(Res.string.buddy_production_confirm_cancel))
+                }
+            },
+        )
+    }
 
     Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { padding ->
         if (uiState.isLocked) {

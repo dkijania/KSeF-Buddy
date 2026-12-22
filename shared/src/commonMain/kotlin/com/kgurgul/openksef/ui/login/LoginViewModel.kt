@@ -69,6 +69,8 @@ data class LoginUiState(
     val isLocked: Boolean = false,
     val isLoading: Boolean = false,
     val error: UiText? = null,
+    /** Wybrano PRODUKCJĘ: przed przełączeniem czeka na świadome potwierdzenie. */
+    val showProductionConfirmation: Boolean = false,
 )
 
 /** One-shot events emitted by [LoginViewModel]. */
@@ -176,6 +178,25 @@ class LoginViewModel(
     }
 
     fun onEnvironmentChanged(environment: KsefEnvironment) {
+        if (environment == _uiState.value.environment) return
+        // Produkcja to prawdziwe dane firmy: wymaga świadomego wyboru osoby konfigurującej.
+        if (environment == KsefEnvironment.PRODUCTION) {
+            _uiState.update { it.copy(showProductionConfirmation = true) }
+            return
+        }
+        applyEnvironment(environment)
+    }
+
+    fun onProductionConfirm() {
+        _uiState.update { it.copy(showProductionConfirmation = false) }
+        applyEnvironment(KsefEnvironment.PRODUCTION)
+    }
+
+    fun onProductionDismiss() {
+        _uiState.update { it.copy(showProductionConfirmation = false) }
+    }
+
+    private fun applyEnvironment(environment: KsefEnvironment) {
         _uiState.update { it.copy(environment = environment) }
         viewModelScope.launch { setEnvironmentInteractor(environment) }
     }

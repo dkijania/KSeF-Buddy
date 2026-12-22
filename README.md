@@ -61,6 +61,11 @@ system, three platforms.
 
 For iOS, open `iosApp/iosApp.xcodeproj` in Xcode and run the app.
 
+KSeF Buddy private Android releases (in Polish): build, check and local signing in
+[`docs/buddy/WYDANIE.md`](docs/buddy/WYDANIE.md), user guide in
+[`docs/buddy/INSTRUKCJA.md`](docs/buddy/INSTRUKCJA.md). Release check:
+`scripts/buddy-release-check.sh`.
+
 ## Status
 
 Work in progress — the app already fetches and displays a list of invoices.
