@@ -141,6 +141,8 @@ class RoomBuddySyncStateStore(
                                 historyRequestedFrom = updated.historyRequestedFrom,
                                 initialReviewPending = updated.initialReviewPending,
                                 problem = updated.problem?.name,
+                                documentFetches =
+                                    updated.documentFetches.map { it.toEpochMilliseconds() },
                             ),
                         ),
                 )
@@ -173,6 +175,7 @@ class RoomBuddySyncStateStore(
             historyRequestedFrom = extra.historyRequestedFrom,
             initialReviewPending = extra.initialReviewPending,
             problem = SyncProblem.entries.firstOrNull { it.name == extra.problem },
+            documentFetches = extra.documentFetches.map(Instant::fromEpochMilliseconds),
         )
     }
 }

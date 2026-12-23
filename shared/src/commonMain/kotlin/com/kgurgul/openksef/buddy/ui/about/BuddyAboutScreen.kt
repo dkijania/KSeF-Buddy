@@ -103,6 +103,7 @@ import openksef.shared.generated.resources.buddy_audit_cursor_advanced
 import openksef.shared.generated.resources.buddy_audit_data_deleted
 import openksef.shared.generated.resources.buddy_audit_document_failed
 import openksef.shared.generated.resources.buddy_audit_document_unreadable
+import openksef.shared.generated.resources.buddy_audit_documents_deferred
 import openksef.shared.generated.resources.buddy_audit_documents_loaded
 import openksef.shared.generated.resources.buddy_audit_error
 import openksef.shared.generated.resources.buddy_audit_forbidden
@@ -453,6 +454,7 @@ private fun auditEventText(event: AuditEvent): StringResource =
         AuditEvent.WINDOW_RESTARTED -> Res.string.buddy_audit_window_restarted
         AuditEvent.CURSOR_ADVANCED -> Res.string.buddy_audit_cursor_advanced
         AuditEvent.DOCUMENTS_LOADED -> Res.string.buddy_audit_documents_loaded
+        AuditEvent.DOCUMENTS_DEFERRED -> Res.string.buddy_audit_documents_deferred
         AuditEvent.DOCUMENT_UNREADABLE -> Res.string.buddy_audit_document_unreadable
         AuditEvent.DOCUMENT_FAILED -> Res.string.buddy_audit_document_failed
         AuditEvent.SYNC_FINISHED -> Res.string.buddy_audit_sync_finished

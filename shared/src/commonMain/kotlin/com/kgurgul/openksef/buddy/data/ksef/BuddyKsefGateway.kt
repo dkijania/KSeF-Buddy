@@ -16,6 +16,7 @@
 
 package com.kgurgul.openksef.buddy.data.ksef
 
+import com.kgurgul.openksef.buddy.domain.KSEF_DOCUMENTS_PER_HOUR
 import com.kgurgul.openksef.domain.money.Money
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
@@ -108,8 +109,10 @@ data class KsefSyncPolicy(
     /** Zapytania o metadane na jeden przebieg. */
     val maxMetadataRequests: Int = 8,
     /** Pobrania XML na jeden przebieg; reszta czeka w kolejce. */
-    val maxDocumentsPerRun: Int = 30,
-    /** Odstęp między pobraniami XML (16 na minutę). */
+    val maxDocumentsPerRun: Int = 60,
+    /** Pobrania XML na godzinę (okno ruchome), zob. [KSEF_DOCUMENTS_PER_HOUR]. */
+    val documentsPerHour: Int = KSEF_DOCUMENTS_PER_HOUR,
+    /** Odstęp między pobraniami XML (15 na minutę przy limicie 16). */
     val documentSpacing: Duration = 4.seconds,
     /** Na 429 czekamy w tym samym przebiegu najwyżej tyle; dłużej oznacza „dokończ później”. */
     val maxInlineRetryAfter: Duration = 60.seconds,

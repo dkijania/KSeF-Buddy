@@ -350,6 +350,7 @@
     <string name="buddy_audit_window_restarted">Za dużo wyników: zawężono okno</string>
     <string name="buddy_audit_cursor_advanced">Przesunięto granicę kompletności</string>
     <string name="buddy_audit_documents_loaded">Pobrano dokumenty XML</string>
+    <string name="buddy_audit_documents_deferred">Limit godzinowy KSeF: reszta dokumentów w kolejnej porcji</string>
     <string name="buddy_audit_document_unreadable">Nieobsługiwany format dokumentu</string>
     <string name="buddy_audit_document_failed">Nie udało się pobrać dokumentu</string>
     <string name="buddy_audit_sync_finished">Synchronizacja zakończona (nowe)</string>
@@ -368,7 +369,10 @@
     <string name="buddy_audit_error">Nieoczekiwany błąd</string>
     <!-- Stan synchronizacji na liście -->
     <string name="buddy_sync_last_attempt">Ostatnia próba: %1$s</string>
-    <string name="buddy_sync_pending_documents">Czeka na pobranie treści: %1$d (dane z metadanych już są)</string>
+    <string name="buddy_sync_documents_progress">Pobrano treść %1$d z %2$d faktur</string>
+    <string name="buddy_sync_documents_running">Pobieram terminy płatności, ok. 15 faktur na minutę. Kontrahent i kwota są już widoczne.</string>
+    <string name="buddy_sync_documents_next">KSeF wydaje najwyżej 64 faktury na godzinę. Kolejna porcja od %1$s. Pobierze się sama, jeśli aplikacja będzie otwarta, albo przy następnym odświeżeniu.</string>
+    <string name="buddy_sync_documents_waiting">Reszta pobierze się przy następnym odświeżeniu. Kontrahent i kwota są już widoczne.</string>
     <string name="buddy_sync_missing_due">Bez terminu w dokumencie: %1$d – sprawdź je ręcznie</string>
     <string name="buddy_sync_refresh">Odśwież z KSeF</string>
     <string name="buddy_sync_extend_history">Pobierz starsze faktury (30 dni przed %1$s)</string>

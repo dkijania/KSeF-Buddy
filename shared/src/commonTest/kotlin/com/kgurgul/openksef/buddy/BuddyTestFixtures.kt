@@ -136,7 +136,10 @@ class FakeBuddySource(
 
     override suspend fun canSyncInBackground(): Boolean = canSync
 
+    var fetchCalls = 0
+
     override suspend fun fetchReceivedInvoices(): List<BuddyInvoice> {
+        fetchCalls++
         failure?.let { throw it }
         return invoices
     }

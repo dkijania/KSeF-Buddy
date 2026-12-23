@@ -109,7 +109,9 @@ import org.koin.core.parameter.parametersOf
  * [autoLogin] is true only for the app-start entry, so remembered credentials sign in automatically
  * once — logout and session-expiry redirects show the form instead.
  */
-@Serializable data class LoginKey(val autoLogin: Boolean = false) : NavKey
+/** [newToken]: formularz do wpisania nowego tokenu, bez zapamiętanego (NIP zostaje). */
+@Serializable
+data class LoginKey(val autoLogin: Boolean = false, val newToken: Boolean = false) : NavKey
 
 @Serializable data object InvoiceListKey : NavKey
 
@@ -223,7 +225,9 @@ private fun AppNavigationContent(isBuddyAvailable: Boolean, startWithWelcome: Bo
                     }
                     entry<LoginKey> { key ->
                         val viewModel =
-                            koinViewModel<LoginViewModel> { parametersOf(key.autoLogin) }
+                            koinViewModel<LoginViewModel> {
+                                parametersOf(key.autoLogin, key.newToken)
+                            }
                         LoginScreen(
                             viewModel = viewModel,
                             onLoginSuccess = {
@@ -303,7 +307,7 @@ private fun AppNavigationContent(isBuddyAvailable: Boolean, startWithWelcome: Bo
                             onInvoiceClick = { localId -> backStack.add(BuddyDetailKey(localId)) },
                             onOpenLogin = {
                                 backStack.clear()
-                                backStack.add(LoginKey())
+                                backStack.add(LoginKey(newToken = true))
                             },
                         )
                     }
@@ -321,7 +325,7 @@ private fun AppNavigationContent(isBuddyAvailable: Boolean, startWithWelcome: Bo
                             viewModel = koinViewModel<BuddyProfileViewModel>(),
                             onOpenLogin = {
                                 backStack.clear()
-                                backStack.add(LoginKey())
+                                backStack.add(LoginKey(newToken = true))
                             },
                             onTokenGuideClick = { backStack.add(TokenGuideKey) },
                             onLoggedOut = {

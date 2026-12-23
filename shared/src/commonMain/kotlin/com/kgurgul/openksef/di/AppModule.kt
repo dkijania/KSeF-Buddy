@@ -205,7 +205,7 @@ val appModule = module {
     viewModelOf(::MainViewModel)
     viewModel { params ->
         LoginViewModel(
-            params.get(),
+            params[0],
             get(),
             get(),
             get(),
@@ -214,6 +214,7 @@ val appModule = module {
             get(),
             get(),
             getOrNull<AvailableKsefEnvironments>() ?: AvailableKsefEnvironments.ALL,
+            params.values.getOrNull(1) as? Boolean ?: false,
         )
     }
     viewModelOf(::InvoiceListViewModel)

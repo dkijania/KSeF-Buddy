@@ -87,6 +87,8 @@ internal data class SyncDetailsPayload(
     val historyRequestedFrom: String? = null,
     val initialReviewPending: Boolean = false,
     val problem: String? = null,
+    /** Chwile pobrań XML z ostatniej godziny (epoch ms). */
+    val documentFetches: List<Long> = emptyList(),
 )
 
 @Serializable

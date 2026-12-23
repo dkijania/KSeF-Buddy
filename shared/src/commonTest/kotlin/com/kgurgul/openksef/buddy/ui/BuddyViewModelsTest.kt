@@ -31,11 +31,13 @@ import com.kgurgul.openksef.buddy.domain.BuddyViewMode
 import com.kgurgul.openksef.buddy.domain.CalendarRange
 import com.kgurgul.openksef.buddy.domain.CheckInvoiceReminderInteractor
 import com.kgurgul.openksef.buddy.domain.DeleteBuddyDataInteractor
+import com.kgurgul.openksef.buddy.domain.DocumentStatus
 import com.kgurgul.openksef.buddy.domain.ImportBuddyInvoicesInteractor
 import com.kgurgul.openksef.buddy.domain.InMemoryBuddyAppearanceStore
 import com.kgurgul.openksef.buddy.domain.InMemoryBuddyNotificationLog
 import com.kgurgul.openksef.buddy.domain.InMemoryBuddySyncStateStore
 import com.kgurgul.openksef.buddy.domain.InMemoryReminderSettingsStore
+import com.kgurgul.openksef.buddy.domain.KSEF_DOCUMENTS_PER_HOUR
 import com.kgurgul.openksef.buddy.domain.ObserveBuddyInvoicesInteractor
 import com.kgurgul.openksef.buddy.domain.OverdueRepeat
 import com.kgurgul.openksef.buddy.domain.PaymentClassifier
@@ -64,6 +66,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -184,6 +188,36 @@ class BuddyViewModelsTest {
     /** localId faktury o podanym numerze KSeF (po imporcie). */
     private fun localIdOf(ksefNumber: String): String =
         store.invoices.value.first { it.invoice.ksefNumber == ksefNumber }.localId
+
+    @Test
+    fun list_documentsProgress_continuesByItselfAfterHourlyLimit() = runTest {
+        source.invoices =
+            sixCaseInvoices().mapIndexed { index, invoice ->
+                if (index < 2) invoice.copy(documentStatus = DocumentStatus.PENDING) else invoice
+            }
+        val now = calendar.now()
+        // Limit godzinowy KSeF wyczerpany 10 minut temu.
+        syncState.update {
+            it.copy(documentFetches = List(KSEF_DOCUMENTS_PER_HOUR) { now - 10.minutes })
+        }
+        val viewModel = listViewModel()
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        testScheduler.runCurrent()
+
+        val state = viewModel.uiState.value
+        assertEquals(2, state.pendingDocuments)
+        assertEquals(6, state.documentsTotal)
+        assertEquals(now + 50.minutes, state.nextDocumentsAt)
+        assertEquals(1, source.fetchCalls)
+
+        // Ekran otwarty: kolejna porcja rusza sama po zwolnieniu limitu, bez „Odśwież”.
+        testScheduler.advanceTimeBy(50.minutes)
+        testScheduler.runCurrent()
+        assertEquals(1, source.fetchCalls)
+        testScheduler.advanceTimeBy(11.seconds)
+        testScheduler.runCurrent()
+        assertEquals(2, source.fetchCalls)
+    }
 
     @Test
     fun list_importsOnStartAndShowsSectionsWithCounts() = runTest {

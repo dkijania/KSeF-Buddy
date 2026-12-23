@@ -30,6 +30,7 @@ import com.kgurgul.openksef.buddy.domain.DocumentStatus
 import com.kgurgul.openksef.buddy.domain.InMemoryBuddyAuditLog
 import com.kgurgul.openksef.buddy.domain.InMemoryBuddySyncStateStore
 import com.kgurgul.openksef.buddy.domain.SyncProblem
+import com.kgurgul.openksef.buddy.domain.nextDocumentSlotAt
 import com.kgurgul.openksef.buddy.warsawInstant
 import com.kgurgul.openksef.domain.money.Money
 import kotlin.coroutines.cancellation.CancellationException
@@ -358,6 +359,34 @@ class KsefSyncEngineTest {
 
         assertEquals(DocumentStatus.FETCH_FAILED, statusOf(1))
         assertEquals(DocumentStatus.LOADED, statusOf(2))
+    }
+
+    @Test
+    fun hourlyLimit_isRememberedAcrossRuns_andFreesAfterAnHour() = runTest {
+        gateway.pages += { page(meta(1), meta(2), meta(3), meta(4), meta(5)) }
+        gateway.xml = { xml() }
+        val policy = KsefSyncPolicy(documentsPerHour = 3)
+
+        engine(policy).run(store)
+        assertEquals(3, gateway.downloads.size)
+        assertEquals(3, syncState.current().documentFetches.size)
+        assertEquals(now + 1.hours, syncState.current().nextDocumentSlotAt(now, 3))
+
+        // Ponowne odświeżenie w tej samej godzinie nie pyta KSeF o treść (bez 429).
+        gateway.pages += { page() }
+        val second = engine(policy).run(store)
+        assertTrue(second.complete)
+        assertEquals(3, gateway.downloads.size)
+        assertNull(syncState.current().problem)
+        assertTrue(audit.all.any { it.event == AuditEvent.DOCUMENTS_DEFERRED && it.count == 2 })
+
+        // Po godzinie limit się zwalnia, a stare wpisy znikają z pamięci.
+        clock.instant = now + 61.minutes
+        gateway.pages += { page() }
+        engine(policy).run(store)
+        assertEquals(5, gateway.downloads.size)
+        assertEquals(2, syncState.current().documentFetches.size)
+        assertNull(syncState.current().nextDocumentSlotAt(clock.instant, 3))
     }
 
     @Test

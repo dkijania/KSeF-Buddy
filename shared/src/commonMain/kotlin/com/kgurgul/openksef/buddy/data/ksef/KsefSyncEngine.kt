@@ -31,6 +31,7 @@ import com.kgurgul.openksef.buddy.domain.BuddySyncStateStore
 import com.kgurgul.openksef.buddy.domain.DocumentStatus
 import com.kgurgul.openksef.buddy.domain.StoredInvoice
 import com.kgurgul.openksef.buddy.domain.SyncProblem
+import com.kgurgul.openksef.buddy.domain.recentDocumentFetches
 import com.kgurgul.openksef.buddy.domain.recordQuietly
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -55,8 +56,9 @@ class BuddySyncException(val problem: SyncProblem, cause: Throwable? = null) :
  * 3. Kursor przesuwa się dopiero po przejściu całego okna i tylko do granicy potwierdzonej przez
  *    KSeF. Przy obcięciu (`isTruncated`) okno zaczyna się od ostatniej daty zapisu, a stronicowanie
  *    od nowa; brak postępu przerywa przebieg bez ruszania kursora.
- * 4. Kolejka XML: niezależna od kursora, z odstępem między pobraniami, Retry-After dla 429,
- *    narastającą przerwą dla sieci i 5xx; 403 i błędny dokument nie są ponawiane bez końca.
+ * 4. Kolejka XML: niezależna od kursora, z odstępem między pobraniami i godzinnym budżetem
+ *    zapamiętanym między przebiegami (limit KSeF), Retry-After dla 429, narastającą przerwą dla
+ *    sieci i 5xx; 403 i błędny dokument nie są ponawiane bez końca.
  *
  * Przed każdym zapisem sprawdzana jest generacja profilu: po wylogowaniu lub zmianie firmy przebieg
  * kończy się bez zapisu. Jednocześnie działa najwyżej jeden przebieg.
@@ -238,12 +240,25 @@ class KsefSyncEngine(
 
         /** Pobiera brakujące XML; przerwanie nie gubi kolejki (status PENDING zostaje). */
         private suspend fun fetchDocuments() {
-            val pending =
+            val queue =
                 store.invoices
                     .first()
                     .filter { it.invoice.documentStatus == DocumentStatus.PENDING }
                     .sortedBy { it.invoice.issueDate }
-                    .take(policy.maxDocumentsPerRun)
+            if (queue.isEmpty()) return
+            val start = calendar.now()
+            val recent = syncState.current().recentDocumentFetches(start)
+            val budget = (policy.documentsPerHour - recent.size).coerceAtLeast(0)
+            val pending = queue.take(minOf(policy.maxDocumentsPerRun, budget))
+            if (queue.size > pending.size && pending.size < policy.maxDocumentsPerRun) {
+                // Limit godzinowy KSeF: reszta w następnym przebiegu, bez błędu i bez 429.
+                log(AuditEvent.DOCUMENTS_DEFERRED, count = queue.size - pending.size)
+            }
+            // Odstęp liczony także od pobrania z poprzedniego przebiegu (limit na minutę).
+            recent.maxOrNull()?.let { last ->
+                val wait = last + policy.documentSpacing - start
+                if (wait.isPositive() && pending.isNotEmpty()) delay(wait)
+            }
             var loaded = 0
             var unreadable = 0
             var failed = 0
@@ -251,7 +266,10 @@ class KsefSyncEngine(
                 if (index > 0) delay(policy.documentSpacing)
                 val xml =
                     try {
-                        withRetry { gateway.downloadXml(stored.invoice.ksefNumber) }
+                        withRetry {
+                            recordDocumentFetch()
+                            gateway.downloadXml(stored.invoice.ksefNumber)
+                        }
                     } catch (e: BuddyKsefException) {
                         when (e.kind) {
                             BuddyKsefException.Kind.NOT_FOUND,
@@ -285,6 +303,13 @@ class KsefSyncEngine(
             if ((failed > 0 || unreadable > 0) && problem == null) {
                 problem = SyncProblem.DOCUMENTS_FAILED
             }
+        }
+
+        /** Każda próba pobrania XML liczy się do limitu KSeF, także ponowienie. */
+        private suspend fun recordDocumentFetch() {
+            val now = calendar.now()
+            guard()
+            syncState.update { it.copy(documentFetches = it.recentDocumentFetches(now) + now) }
         }
 
         /** Krótkie 429 oraz przejściowe błędy sieci i 5xx ponawiamy w tym samym przebiegu. */

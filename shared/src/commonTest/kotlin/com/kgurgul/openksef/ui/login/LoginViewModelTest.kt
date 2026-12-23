@@ -307,6 +307,28 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun newToken_startsWithEmptyTokenField_keepsNipAndDoesNotSignIn() = runTest {
+        val sessionHolder = SessionHolder()
+        val viewModel =
+            createViewModel(
+                autoLogin = true,
+                savedNip = "1234567890",
+                savedToken = "saved-token",
+                savedEnvironment = KsefEnvironment.PRODUCTION,
+                sessionHolder = sessionHolder,
+                newToken = true,
+            )
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals("", state.token)
+        assertEquals("1234567890", state.nip)
+        assertEquals(KsefEnvironment.PRODUCTION, state.environment)
+        assertTrue(state.rememberCredentials)
+        assertEquals(null, sessionHolder.accessToken)
+    }
+
+    @Test
     fun developerBuild_offersAllEnvironments() = runTest {
         val viewModel = createViewModel()
         testDispatcher.scheduler.advanceUntilIdle()
@@ -549,6 +571,7 @@ class LoginViewModelTest {
         offline: Boolean = false,
         availableEnvironments: AvailableKsefEnvironments = AvailableKsefEnvironments.ALL,
         requestedHosts: MutableList<String>? = null,
+        newToken: Boolean = false,
     ): LoginViewModel {
         val engine = MockEngine { request ->
             if (offline) throw IOException("brak sieci")
@@ -677,6 +700,7 @@ class LoginViewModelTest {
                 AuthenticateBiometricInteractor(dispatchers, biometricAuthenticator),
             buddyProfiles = buddyProfiles,
             availableEnvironments = availableEnvironments,
+            newToken = newToken,
         )
     }
 

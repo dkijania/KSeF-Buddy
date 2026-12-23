@@ -92,6 +92,8 @@ class LoginViewModel(
     /** Aktywny profil KSeF Buddy: po zalogowaniu dane i synchronizacja należą do tej firmy. */
     private val buddyProfiles: BuddyProfileProvider = InMemoryBuddyProfileProvider(null),
     private val availableEnvironments: AvailableKsefEnvironments = AvailableKsefEnvironments.ALL,
+    /** Zmiana tokenu: pole tokenu startuje puste, NIP i środowisko zostają. */
+    private val newToken: Boolean = false,
 ) : ViewModel() {
 
     private val allowed = availableEnvironments.values
@@ -130,7 +132,7 @@ class LoginViewModel(
             _uiState.update { state ->
                 state.copy(
                     nip = saved.nip ?: "",
-                    token = saved.token ?: "",
+                    token = if (newToken) "" else saved.token ?: "",
                     environment = environment,
                     rememberCredentials = saved.nip != null,
                     biometricsAvailable = biometricsAvailable,
@@ -141,7 +143,7 @@ class LoginViewModel(
             // Sign in automatically when the user opted to remember the credentials. Skipped for
             // logout / session-expiry redirects (autoLogin is true only on app start) and when
             // biometrics guard the credentials - then the unlock screen drives the login.
-            if (autoLogin && hasSavedCredentials && !requireBiometrics) {
+            if (autoLogin && !newToken && hasSavedCredentials && !requireBiometrics) {
                 login()
             }
         }

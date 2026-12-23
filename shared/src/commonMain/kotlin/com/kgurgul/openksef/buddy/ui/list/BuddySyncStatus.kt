@@ -19,7 +19,9 @@ package com.kgurgul.openksef.buddy.ui.list
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
@@ -28,6 +30,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +43,7 @@ import com.kgurgul.openksef.buddy.domain.SyncProblem
 import com.kgurgul.openksef.buddy.ui.about.syncProblemText
 import com.kgurgul.openksef.buddy.ui.formatDate
 import com.kgurgul.openksef.buddy.ui.formatDateTime
+import com.kgurgul.openksef.buddy.ui.formatTime
 import kotlinx.datetime.toLocalDateTime
 import openksef.shared.generated.resources.Res
 import openksef.shared.generated.resources.buddy_data_stale
@@ -48,10 +52,13 @@ import openksef.shared.generated.resources.buddy_initial_review_confirm
 import openksef.shared.generated.resources.buddy_initial_review_title
 import openksef.shared.generated.resources.buddy_last_refresh
 import openksef.shared.generated.resources.buddy_last_refresh_never
+import openksef.shared.generated.resources.buddy_sync_documents_next
+import openksef.shared.generated.resources.buddy_sync_documents_progress
+import openksef.shared.generated.resources.buddy_sync_documents_running
+import openksef.shared.generated.resources.buddy_sync_documents_waiting
 import openksef.shared.generated.resources.buddy_sync_extend_history
 import openksef.shared.generated.resources.buddy_sync_last_attempt
 import openksef.shared.generated.resources.buddy_sync_missing_due
-import openksef.shared.generated.resources.buddy_sync_pending_documents
 import openksef.shared.generated.resources.buddy_sync_reconnect
 import openksef.shared.generated.resources.buddy_sync_refresh
 import org.jetbrains.compose.resources.stringResource
@@ -106,15 +113,7 @@ internal fun SyncStatus(uiState: BuddyListUiState, actions: BuddyListActions) {
             )
         }
         if (uiState.pendingDocuments > 0) {
-            Text(
-                text =
-                    stringResource(
-                        Res.string.buddy_sync_pending_documents,
-                        uiState.pendingDocuments,
-                    ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            DocumentsProgress(uiState)
         }
         if (uiState.missingDueDates > 0) {
             Text(
@@ -201,4 +200,40 @@ internal fun InitialReviewCard(onConfirmClick: () -> Unit) {
             }
         }
     }
+}
+
+/**
+ * Postęp pobierania treści faktur: „X z Y” i pasek. Metadane (kontrahent, kwota) są od razu, a
+ * termin płatności jest tylko w treści, którą KSeF wydaje najwyżej 64 sztuki na godzinę.
+ */
+@Composable
+private fun DocumentsProgress(uiState: BuddyListUiState) {
+    val total = uiState.documentsTotal.coerceAtLeast(uiState.pendingDocuments)
+    val loaded = total - uiState.pendingDocuments
+    Spacer(Modifier.height(4.dp))
+    Text(
+        text = stringResource(Res.string.buddy_sync_documents_progress, loaded, total),
+        style = MaterialTheme.typography.bodySmall,
+        fontWeight = FontWeight.SemiBold,
+    )
+    LinearProgressIndicator(
+        progress = { if (total == 0) 0f else loaded.toFloat() / total },
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+    )
+    val next = uiState.nextDocumentsAt
+    Text(
+        text =
+            when {
+                next != null ->
+                    stringResource(
+                        Res.string.buddy_sync_documents_next,
+                        formatTime(next.toLocalDateTime(BuddyCalendar.WARSAW).time),
+                    )
+                uiState.isImporting -> stringResource(Res.string.buddy_sync_documents_running)
+                else -> stringResource(Res.string.buddy_sync_documents_waiting)
+            },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(4.dp))
 }

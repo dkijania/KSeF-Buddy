@@ -17,6 +17,7 @@
 package com.kgurgul.openksef.buddy.domain
 
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -84,7 +85,36 @@ data class BuddySyncState(
     val initialReviewPending: Boolean = false,
     /** Ostatni problem synchronizacji; null po udanym przebiegu bez problemów. */
     val problem: SyncProblem? = null,
+    /**
+     * Chwile pobrań treści faktur z ostatniej godziny. KSeF liczy limit w oknie ruchomym 60 minut,
+     * więc pamiętamy je między przebiegami i nie przekraczamy limitu (429 wydłuża blokadę).
+     */
+    val documentFetches: List<Instant> = emptyList(),
 )
+
+/**
+ * Pobrania treści faktur na godzinę. KSeF na produkcji pozwala na 64 (GET
+ * /invoices/ksef/{ksefNumber}: 8/s, 16/min, 64/h); zostawiamy zapas na ponowienia.
+ */
+const val KSEF_DOCUMENTS_PER_HOUR = 60
+
+/** Okno, w którym KSeF liczy godzinny limit pobrań. */
+val DOCUMENT_FETCH_WINDOW: Duration = 1.hours
+
+/** Pobrania treści faktur w ostatniej godzinie. */
+fun BuddySyncState.recentDocumentFetches(now: Instant): List<Instant> = documentFetches.filter {
+    it > now - DOCUMENT_FETCH_WINDOW
+}
+
+/**
+ * Kiedy zwolni się miejsce na kolejne pobranie przy limicie [perHour] na godzinę; null, gdy można
+ * pobierać od razu.
+ */
+fun BuddySyncState.nextDocumentSlotAt(now: Instant, perHour: Int): Instant? {
+    val recent = recentDocumentFetches(now).sorted()
+    if (recent.size < perHour) return null
+    return recent[recent.size - perHour] + DOCUMENT_FETCH_WINDOW
+}
 
 /** Problem synchronizacji widoczny na liście i w „O aplikacji”. Bez treści odpowiedzi KSeF. */
 enum class SyncProblem {

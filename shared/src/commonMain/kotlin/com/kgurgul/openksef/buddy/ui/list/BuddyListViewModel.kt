@@ -37,24 +37,30 @@ import com.kgurgul.openksef.buddy.domain.DeleteBuddyDataInteractor
 import com.kgurgul.openksef.buddy.domain.DocumentStatus
 import com.kgurgul.openksef.buddy.domain.ImportBuddyInvoicesInteractor
 import com.kgurgul.openksef.buddy.domain.InvoiceAssessment
+import com.kgurgul.openksef.buddy.domain.KSEF_DOCUMENTS_PER_HOUR
 import com.kgurgul.openksef.buddy.domain.ObserveBuddyInvoicesInteractor
 import com.kgurgul.openksef.buddy.domain.ReviewReason
 import com.kgurgul.openksef.buddy.domain.SyncProblem
 import com.kgurgul.openksef.buddy.domain.UpdateInvoiceDecisionInteractor
 import com.kgurgul.openksef.buddy.domain.UpdateInvoiceDecisionInteractor.Params
+import com.kgurgul.openksef.buddy.domain.nextDocumentSlotAt
 import com.kgurgul.openksef.common.UiText
 import com.kgurgul.openksef.domain.invoke
 import com.kgurgul.openksef.domain.observe
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -106,6 +112,8 @@ data class BuddyCalendarUi(
  * @property lastAttemptAt ostatnia próba odświeżenia, także nieudana
  * @property syncProblem problem ostatniej synchronizacji z KSeF; null, gdy jej nie było
  * @property pendingDocuments faktury z samymi metadanymi, czekające na pobranie XML
+ * @property documentsTotal faktury (bez zignorowanych), których treść pobieramy lub pobraliśmy
+ * @property nextDocumentsAt limit godzinowy KSeF wyczerpany: od tej chwili kolejna porcja
  * @property missingDueDates faktury bez terminu do sprawdzenia
  * @property initialReviewPending po pierwszym imporcie przypomnienia czekają na przejrzenie listy
  * @property historyFrom początek pobranej historii (data zapisu w KSeF)
@@ -129,6 +137,8 @@ data class BuddyListUiState(
     val lastAttemptAt: Instant? = null,
     val syncProblem: SyncProblem? = null,
     val pendingDocuments: Int = 0,
+    val documentsTotal: Int = 0,
+    val nextDocumentsAt: Instant? = null,
     val missingDueDates: Int = 0,
     val initialReviewPending: Boolean = false,
     val historyFrom: Instant? = null,
@@ -152,6 +162,9 @@ sealed interface BuddyListEvent {
     /** Ponowne połączenie z KSeF (ekran logowania). */
     data object OpenLogin : BuddyListEvent
 }
+
+/** Zapas po zwolnieniu limitu, zanim ruszy kolejna porcja (różnice zegarów). */
+private val LIMIT_MARGIN = 10.seconds
 
 /** Krok rozszerzania historii o starsze faktury. */
 internal const val HISTORY_STEP_DAYS = 30
@@ -236,6 +249,10 @@ class BuddyListViewModel(
                 syncStateStore.state,
             ) { read, importing, selection, (flags, userName), sync ->
                 val assessments = (read as? StoreRead.Data)?.assessments ?: emptyList()
+                val pending = assessments.count {
+                    it.invoice.documentStatus == DocumentStatus.PENDING &&
+                        it.section != BuddySection.IGNORED
+                }
                 staticState.copy(
                     sections =
                         BuddySection.entries.map { section ->
@@ -256,10 +273,13 @@ class BuddyListViewModel(
                     isDataStale = isStale(sync.lastSuccessAt, sync.lastAttemptAt),
                     lastAttemptAt = sync.lastAttemptAt,
                     syncProblem = sync.problem,
-                    pendingDocuments =
-                        assessments.count {
-                            it.invoice.documentStatus == DocumentStatus.PENDING &&
-                                it.section != BuddySection.IGNORED
+                    pendingDocuments = pending,
+                    documentsTotal = assessments.count { it.section != BuddySection.IGNORED },
+                    nextDocumentsAt =
+                        if (pending > 0) {
+                            sync.nextDocumentSlotAt(calendar.now(), KSEF_DOCUMENTS_PER_HOUR)
+                        } else {
+                            null
                         },
                     // Tylko brak terminu: korekty, raty i zapłaty częściowe mają własne opisy.
                     missingDueDates =
@@ -285,6 +305,25 @@ class BuddyListViewModel(
 
     init {
         import(announce = false)
+        continueAfterHourlyLimit()
+    }
+
+    /**
+     * Gdy limit godzinowy KSeF wstrzymał pobieranie treści, a ekran jest otwarty, kolejna porcja
+     * rusza sama, gdy zwolni się miejsce. Bez tego trzeba by pamiętać o „Odśwież”.
+     */
+    private fun continueAfterHourlyLimit() {
+        viewModelScope.launch {
+            syncStateStore.state
+                .map { it.nextDocumentSlotAt(calendar.now(), KSEF_DOCUMENTS_PER_HOUR) }
+                .distinctUntilChanged()
+                .collectLatest { slot ->
+                    val wait = (slot ?: return@collectLatest) - calendar.now()
+                    if (!wait.isPositive()) return@collectLatest
+                    delay(wait + LIMIT_MARGIN)
+                    import(announce = false)
+                }
+        }
     }
 
     /** Wybór zapisany w ustawieniach: po ponownym uruchomieniu zostaje ten sam widok. */
