@@ -52,6 +52,7 @@ import openksef.shared.generated.resources.biometric_prompt_subtitle
 import openksef.shared.generated.resources.biometric_prompt_title
 import openksef.shared.generated.resources.buddy_login_demo
 import openksef.shared.generated.resources.buddy_login_demo_hint
+import openksef.shared.generated.resources.buddy_login_production_only
 import openksef.shared.generated.resources.buddy_logo
 import openksef.shared.generated.resources.buddy_production_confirm_body
 import openksef.shared.generated.resources.buddy_production_confirm_cancel
@@ -268,34 +269,44 @@ fun LoginScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                 }
 
-                Text(
-                    text = stringResource(Res.string.login_environment_label),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.align(Alignment.Start),
-                )
+                if (uiState.availableEnvironments.size == 1) {
+                    // Wersja dla użytkowniczki: jedno środowisko (produkcja), bez przełącznika.
+                    Text(
+                        text = stringResource(Res.string.buddy_login_production_only),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.Start),
+                    )
+                } else {
+                    Text(
+                        text = stringResource(Res.string.login_environment_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.align(Alignment.Start),
+                    )
 
-                Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
 
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    KsefEnvironment.entries.forEachIndexed { index, env ->
-                        SegmentedButton(
-                            shape =
-                                SegmentedButtonDefaults.itemShape(
-                                    index = index,
-                                    count = KsefEnvironment.entries.size,
-                                ),
-                            onClick = { onEnvironmentChanged(env) },
-                            selected = uiState.environment == env,
-                            label = {
-                                Text(
-                                    text = env.name,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            },
-                        )
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        uiState.availableEnvironments.forEachIndexed { index, env ->
+                            SegmentedButton(
+                                shape =
+                                    SegmentedButtonDefaults.itemShape(
+                                        index = index,
+                                        count = uiState.availableEnvironments.size,
+                                    ),
+                                onClick = { onEnvironmentChanged(env) },
+                                selected = uiState.environment == env,
+                                label = {
+                                    Text(
+                                        text = env.name,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
 

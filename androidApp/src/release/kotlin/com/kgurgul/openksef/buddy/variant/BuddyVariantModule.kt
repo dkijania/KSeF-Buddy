@@ -16,10 +16,11 @@
 
 package com.kgurgul.openksef.buddy.variant
 
+import com.kgurgul.openksef.buddy.domain.AvailableKsefEnvironments
 import org.koin.dsl.module
 
 /**
  * Release nie zawiera trybu demo ani fikcyjnych faktur: dane pochodzą wyłącznie z KSeF (źródło KSeF
- * jest w module wspólnym).
+ * jest w module wspólnym). Logowanie tylko do produkcyjnego KSeF: bez TEST i DEMO.
  */
-val buddyVariantModule = module {}
+val buddyVariantModule = module { single { AvailableKsefEnvironments.PRODUCTION_ONLY } }

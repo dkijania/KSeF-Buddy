@@ -9,6 +9,9 @@ robisz jak zawsze w banku, a w Buddy oznaczasz fakturę jako zapłaconą.
 1. Otwórz plik `ksef-buddy-….apk`, który dostałaś od osoby konfigurującej aplikację.
 2. Jeśli telefon zapyta, pozwól na instalację z tego źródła (tylko dla tego pliku).
 3. Po instalacji otwórz „KSeF Buddy” (ikona ze smokiem).
+4. Przy pierwszym uruchomieniu smok Skarbek zapyta, jak ma się do Ciebie zwracać, i czy wolisz
+   widzieć faktury jako listę czy w kalendarzu. Oba ustawienia zmienisz później w zakładce
+   „Profil”, a widok także przełącznikiem nad listą.
 
 ## 2. Powiadomienia
 
@@ -23,8 +26,8 @@ Bez powiadomień przypomnienia nie dotrą.
 
 1. Przygotuj token KSeF z uprawnieniem **tylko do przeglądania faktur**. W aplikacji kliknij
    „Jak zdobyć token KSeF?”, żeby zobaczyć kroki.
-2. Na ekranie logowania wpisz NIP firmy i token. Środowisko wybiera osoba konfigurująca: PRODUKCJA
-   to prawdziwe faktury, a aplikacja poprosi o potwierdzenie tego wyboru.
+2. Na ekranie logowania wpisz NIP firmy i token. Ta wersja łączy się tylko z produkcyjnym KSeF,
+   czyli z prawdziwymi fakturami firmy. Nie ma tu trybów testowych ani przykładowych danych.
 3. Token wpisuj tylko na swoim telefonie. Nie wysyłaj go mailem ani komunikatorem i nie rób mu zrzutu
    ekranu.
 

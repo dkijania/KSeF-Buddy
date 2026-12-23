@@ -25,6 +25,7 @@ import com.kgurgul.openksef.buddy.data.InMemoryBuddyProfileProvider
 import com.kgurgul.openksef.buddy.data.ksef.BuddyKsefException
 import com.kgurgul.openksef.buddy.data.ksef.ksefProfile
 import com.kgurgul.openksef.buddy.data.ksef.mapKsefError
+import com.kgurgul.openksef.buddy.domain.AvailableKsefEnvironments
 import com.kgurgul.openksef.common.KsefLogger
 import com.kgurgul.openksef.common.UiText
 import com.kgurgul.openksef.common.toSafeLogDescription
@@ -71,6 +72,8 @@ data class LoginUiState(
     val error: UiText? = null,
     /** Wybrano PRODUKCJĘ: przed przełączeniem czeka na świadome potwierdzenie. */
     val showProductionConfirmation: Boolean = false,
+    /** Środowiska do wyboru; jedno (release: produkcja) ukrywa przełącznik. */
+    val availableEnvironments: List<KsefEnvironment> = KsefEnvironment.entries,
 )
 
 /** One-shot events emitted by [LoginViewModel]. */
@@ -88,9 +91,19 @@ class LoginViewModel(
     private val authenticateBiometricInteractor: AuthenticateBiometricInteractor,
     /** Aktywny profil KSeF Buddy: po zalogowaniu dane i synchronizacja należą do tej firmy. */
     private val buddyProfiles: BuddyProfileProvider = InMemoryBuddyProfileProvider(null),
+    private val availableEnvironments: AvailableKsefEnvironments = AvailableKsefEnvironments.ALL,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(LoginUiState())
+    private val allowed = availableEnvironments.values
+
+    private val _uiState =
+        MutableStateFlow(
+            LoginUiState(
+                environment =
+                    LoginUiState().environment.takeIf { it in allowed } ?: allowed.first(),
+                availableEnvironments = allowed,
+            )
+        )
     val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
 
     private val eventChannel = Channel<LoginEvent>(Channel.BUFFERED)
@@ -109,12 +122,16 @@ class LoginViewModel(
             val hasSavedCredentials = saved.nip != null && saved.token != null
             // A device that lost its biometric enrollment must not lock the user out.
             val requireBiometrics = saved.requireBiometrics && biometricsAvailable
+            // Zapisane środowisko spoza dozwolonych (np. TEST po wersji deweloperskiej) zastępuje
+            // pierwsze dozwolone, żeby logowanie nie trafiło tam, gdzie ta wersja nie sięga.
+            val environment = saved.environment.takeIf { it in allowed } ?: allowed.first()
+            if (environment != saved.environment) setEnvironmentInteractor(environment)
 
             _uiState.update { state ->
                 state.copy(
                     nip = saved.nip ?: "",
                     token = saved.token ?: "",
-                    environment = saved.environment,
+                    environment = environment,
                     rememberCredentials = saved.nip != null,
                     biometricsAvailable = biometricsAvailable,
                     requireBiometrics = requireBiometrics,
@@ -178,7 +195,7 @@ class LoginViewModel(
     }
 
     fun onEnvironmentChanged(environment: KsefEnvironment) {
-        if (environment == _uiState.value.environment) return
+        if (environment == _uiState.value.environment || environment !in allowed) return
         // Produkcja to prawdziwe dane firmy: wymaga świadomego wyboru osoby konfigurującej.
         if (environment == KsefEnvironment.PRODUCTION) {
             _uiState.update { it.copy(showProductionConfirmation = true) }
@@ -188,6 +205,7 @@ class LoginViewModel(
     }
 
     fun onProductionConfirm() {
+        if (KsefEnvironment.PRODUCTION !in allowed) return
         _uiState.update { it.copy(showProductionConfirmation = false) }
         applyEnvironment(KsefEnvironment.PRODUCTION)
     }

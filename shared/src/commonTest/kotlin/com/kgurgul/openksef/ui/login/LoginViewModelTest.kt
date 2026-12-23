@@ -23,6 +23,7 @@ import com.kgurgul.openksef.buddy.data.BuddyEnvironment
 import com.kgurgul.openksef.buddy.data.BuddyProfile
 import com.kgurgul.openksef.buddy.data.BuddyProfileProvider
 import com.kgurgul.openksef.buddy.data.InMemoryBuddyProfileProvider
+import com.kgurgul.openksef.buddy.domain.AvailableKsefEnvironments
 import com.kgurgul.openksef.common.TestDispatchersProvider
 import com.kgurgul.openksef.common.UiText
 import com.kgurgul.openksef.data.SessionHolder
@@ -267,6 +268,54 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun productionOnly_savedTestEnvironment_switchesToProductionAndSignsInThere() = runTest {
+        val tokenStore = createTokenStore()
+        val hosts = mutableListOf<String>()
+        val viewModel =
+            createViewModel(
+                autoLogin = true,
+                savedNip = "1234567890",
+                savedToken = "saved-token",
+                savedEnvironment = KsefEnvironment.TEST,
+                tokenStore = tokenStore,
+                availableEnvironments = AvailableKsefEnvironments.PRODUCTION_ONLY,
+                requestedHosts = hosts,
+            )
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertIs<LoginEvent.LoginSuccess>(viewModel.events.first())
+        assertEquals(KsefEnvironment.PRODUCTION, viewModel.uiState.value.environment)
+        assertEquals(KsefEnvironment.PRODUCTION, tokenStore.getEnvironment().first())
+        assertTrue(hosts.isNotEmpty())
+        assertTrue(hosts.all { it == "api.ksef.mf.gov.pl" }, hosts.toString())
+    }
+
+    @Test
+    fun productionOnly_hidesOtherEnvironments_andIgnoresSwitchAttempts() = runTest {
+        val viewModel =
+            createViewModel(availableEnvironments = AvailableKsefEnvironments.PRODUCTION_ONLY)
+        testDispatcher.scheduler.advanceUntilIdle()
+        val state = viewModel.uiState.value
+        assertEquals(listOf(KsefEnvironment.PRODUCTION), state.availableEnvironments)
+        assertEquals(KsefEnvironment.PRODUCTION, state.environment)
+
+        viewModel.onEnvironmentChanged(KsefEnvironment.TEST)
+        viewModel.onEnvironmentChanged(KsefEnvironment.DEMO)
+
+        assertEquals(KsefEnvironment.PRODUCTION, viewModel.uiState.value.environment)
+        assertFalse(viewModel.uiState.value.showProductionConfirmation)
+    }
+
+    @Test
+    fun developerBuild_offersAllEnvironments() = runTest {
+        val viewModel = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(KsefEnvironment.entries, viewModel.uiState.value.availableEnvironments)
+        assertEquals(KsefEnvironment.TEST, viewModel.uiState.value.environment)
+    }
+
+    @Test
     fun autoLogin_withoutSavedCredentials_staysOnForm() = runTest {
         val sessionHolder = SessionHolder()
         val viewModel =
@@ -498,9 +547,12 @@ class LoginViewModelTest {
         sessionHolder: SessionHolder = SessionHolder(),
         buddyProfiles: BuddyProfileProvider = InMemoryBuddyProfileProvider(null),
         offline: Boolean = false,
+        availableEnvironments: AvailableKsefEnvironments = AvailableKsefEnvironments.ALL,
+        requestedHosts: MutableList<String>? = null,
     ): LoginViewModel {
         val engine = MockEngine { request ->
             if (offline) throw IOException("brak sieci")
+            requestedHosts?.add(request.url.host)
             val path = request.url.encodedPath
             when {
                 path.endsWith("/security/public-key-certificates") ->
@@ -624,6 +676,7 @@ class LoginViewModelTest {
             authenticateBiometricInteractor =
                 AuthenticateBiometricInteractor(dispatchers, biometricAuthenticator),
             buddyProfiles = buddyProfiles,
+            availableEnvironments = availableEnvironments,
         )
     }
 

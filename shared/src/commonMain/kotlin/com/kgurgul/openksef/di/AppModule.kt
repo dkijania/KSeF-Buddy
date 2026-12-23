@@ -42,6 +42,7 @@ import com.kgurgul.openksef.buddy.data.ksef.KsefBuddySource
 import com.kgurgul.openksef.buddy.data.ksef.KsefSyncEngine
 import com.kgurgul.openksef.buddy.data.ksef.RepositoryBuddyKsefSession
 import com.kgurgul.openksef.buddy.data.ksef.TokenStoreCredentialsProvider
+import com.kgurgul.openksef.buddy.domain.AvailableKsefEnvironments
 import com.kgurgul.openksef.buddy.domain.BackgroundSyncInteractor
 import com.kgurgul.openksef.buddy.domain.BuddyAppInfo
 import com.kgurgul.openksef.buddy.domain.BuddyAppearanceStore
@@ -203,7 +204,17 @@ val appModule = module {
     // ViewModels
     viewModelOf(::MainViewModel)
     viewModel { params ->
-        LoginViewModel(params.get(), get(), get(), get(), get(), get(), get(), get())
+        LoginViewModel(
+            params.get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            getOrNull<AvailableKsefEnvironments>() ?: AvailableKsefEnvironments.ALL,
+        )
     }
     viewModelOf(::InvoiceListViewModel)
     viewModel { params -> InvoiceDetailViewModel(params.get(), get(), get(), get(), get()) }
